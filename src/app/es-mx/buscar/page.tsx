@@ -7,7 +7,6 @@ export const metadata: Metadata = createMetadata({
   description: 'Busca manuales, guías, generaciones, sistemas y modelos Volkswagen.',
   path: '/es-mx/buscar',
   locale: 'es-MX',
-  robots: { index: false, follow: true },
 });
 
 export default function SpanishSearchPage() {

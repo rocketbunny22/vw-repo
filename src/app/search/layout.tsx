@@ -6,7 +6,6 @@ export const metadata: Metadata = createMetadata({
   description:
     'Search VW Repo for Volkswagen manuals, DIY guides, technical specifications, maintenance checklists, and PDF resources.',
   path: '/search',
-  robots: { index: false, follow: true },
 });
 
 export default function SearchLayout({ children }: { children: React.ReactNode }) {
