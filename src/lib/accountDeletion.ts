@@ -38,7 +38,7 @@ export async function deleteUserAccount(
   const pendingPdfFiles = new Set<string>();
   const pendingPdfIds = new Set<string>();
 
-  const pdfSnapshot = await getAllPdfs();
+  const pdfSnapshot = await getAllPdfs({ withDownloads: false });
   const ownedPendingPdfs = pdfSnapshot.filter((pdf) => (
     (pdf.uploadedById === user.id || pdf.uploadedBy === user.username) && pdf.approved === false
   ));

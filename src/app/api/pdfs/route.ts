@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { PdfDocument } from '@/types';
-import { deletePdfFile, getAllPdfs, mutatePdfs, savePdfFile } from '@/data/pdfs';
+import { deletePdfFile, getAllPdfs, mutatePdfs, savePdfFile, savePdfSearchText } from '@/data/pdfs';
 import { extractPdfText } from '@/lib/pdfText';
 import { toPublicPdfSummary } from '@/lib/publicSummaries';
 import { authenticateRequest } from '@/lib/auth';
@@ -124,7 +124,6 @@ export async function POST(request: NextRequest) {
         system,
         title,
         description,
-        searchText: searchText || undefined,
         searchTextExtractedAt: searchText ? now : undefined,
         uploadedAt: now,
         fileSize: buffer.length,
@@ -138,8 +137,9 @@ export async function POST(request: NextRequest) {
       }));
 
     let metadataCommitted = false;
-    await savePdfFile(filename, buffer);
     try {
+      await savePdfFile(filename, buffer);
+      if (searchText) await savePdfSearchText(filename, searchText);
       const createdIds = new Set(created.map((pdf) => pdf.id));
       await mutatePdfs((pdfs) => [
         ...pdfs.filter((pdf) => !createdIds.has(pdf.id)),

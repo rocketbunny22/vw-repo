@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
     }
     const bookmarkType = body.type as BookmarkType;
     const requestedBookmarkState = typeof body.bookmarked === 'boolean' ? body.bookmarked : undefined;
-    const [pdfs, guides] = await Promise.all([getAllPdfs(), getApprovedGuides()]);
+    const [pdfs, guides] = await Promise.all([getAllPdfs({ withDownloads: false }), getApprovedGuides()]);
     const catalog = createBookmarkCatalog(pdfs, guides);
 
     if (!isBookmarkTargetAllowed(bookmarkType, bookmarkId, catalog)) {

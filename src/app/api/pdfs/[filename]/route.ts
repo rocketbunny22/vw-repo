@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllPdfs, getPdfFile, getPublicPdfFile, incrementPdfDownloads } from '@/data/pdfs';
+import { getApprovedPdfByFilename, getPdfFile, getPublicPdfFile, incrementPdfDownloads } from '@/data/pdfs';
 import { consumeRateLimit, isRedisUnavailableError, redisUnavailableResponse } from '@/lib/redis';
 import { requestClientIdentifier } from '@/lib/validation';
-import { findApprovedPdfMetadata, isSafePdfFilename } from '@/lib/pdfAccess';
+import { isSafePdfFilename } from '@/lib/pdfAccess';
 import { pdfManualPath } from '@/lib/pdfUrls';
 import { absoluteUrl } from '@/lib/seo';
 
@@ -28,8 +28,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: 'Invalid file' }, { status: 400 });
     }
 
-    const pdfs = await getAllPdfs();
-    const pdf = findApprovedPdfMetadata(pdfs, filename);
+    const pdf = await getApprovedPdfByFilename(filename);
 
     if (!pdf) {
       return NextResponse.json({ error: 'PDF not found' }, { status: 404 });

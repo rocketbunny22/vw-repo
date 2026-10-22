@@ -49,7 +49,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const [userGuidesResult, pdfsResult, usersResult] = await Promise.allSettled([
     getUserGuides(),
-    getAllPdfs(),
+    getAllPdfs({ withDownloads: false }),
     getUsers(),
   ]);
   const approvedUserGuides = userGuidesResult.status === 'fulfilled'

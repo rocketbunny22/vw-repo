@@ -1,7 +1,7 @@
-import { getAllPdfs, getPdfFile, mutatePdfs } from '@/data/pdfs';
+import { getAllPdfs, getMissingPdfSearchTextFilenames, getPdfFile, getPdfSearchText, mutatePdfs, savePdfSearchText } from '@/data/pdfs';
 import { PdfDocument } from '@/types';
 import { extractPdfText } from './pdfText';
-import { mergePdfSearchTextPatches, type PdfSearchTextPatch } from './pdfSearchMerge';
+import { mergePdfSearchTextPatches, sharedPdfInlineText, type PdfSearchTextPatch } from './pdfSearchMerge';
 
 export { mergePdfSearchTextPatches } from './pdfSearchMerge';
 
@@ -20,8 +20,9 @@ export interface PdfSearchTextBackfillResult {
 }
 
 export async function backfillPdfSearchText(options: { force?: boolean } = {}): Promise<PdfSearchTextBackfillResult> {
-  const pdfs = await getAllPdfs();
-  const candidates = pdfs.filter((pdf) => shouldBackfillPdf(pdf, options.force));
+  const pdfs = await getAllPdfs({ withDownloads: false });
+  const missingKeys = await getMissingPdfSearchTextFilenames(pdfs);
+  const candidates = pdfs.filter((pdf) => shouldBackfillPdf(pdf, missingKeys, options.force));
   const result: PdfSearchTextBackfillResult = {
     total: pdfs.length,
     candidates: candidates.length,
@@ -34,41 +35,21 @@ export async function backfillPdfSearchText(options: { force?: boolean } = {}): 
 
   const patches = new Map<string, PdfSearchTextPatch>();
 
-  for (const pdf of candidates) {
-    result.processed += 1;
+  const filenames = [...new Set(candidates.map((pdf) => pdf.filename))];
+  for (const filename of filenames) {
+    const matching = candidates.filter((pdf) => pdf.filename === filename);
+    const pdf = matching[0];
+    result.processed += matching.length;
 
     try {
-      const buffer = await getPdfFile(pdf.filename);
-
-      if (!buffer) {
-        result.skipped += 1;
-        result.failures.push({
-          id: pdf.id,
-          title: pdf.title,
-          reason: 'Stored PDF file was not found',
-        });
-        continue;
+      const extractedAt = await preparePdfSearchText(filename, pdfs, Boolean(options.force));
+      for (const record of pdfs.filter((item) => item.filename === filename)) {
+        patches.set(record.id, { searchTextExtractedAt: extractedAt });
       }
-
-      const extraction = await extractPdfText(buffer);
-
-      if ('error' in extraction) {
-        result.skipped += 1;
-        result.failures.push({
-          id: pdf.id,
-          title: pdf.title,
-          reason: extraction.error,
-        });
-        continue;
-      }
-
-      patches.set(pdf.id, {
-        searchText: extraction.text,
-        searchTextExtractedAt: new Date().toISOString(),
-      });
-      result.updated += 1;
+      result.updated += matching.length;
     } catch (error) {
-      result.failed += 1;
+      if (error instanceof PdfSearchTextSkippedError) result.skipped += matching.length;
+      else result.failed += matching.length;
       result.failures.push({
         id: pdf.id,
         title: pdf.title,
@@ -83,22 +64,23 @@ export async function backfillPdfSearchText(options: { force?: boolean } = {}): 
 }
 
 export async function ensurePdfSearchText(pdfs: PdfDocument[]): Promise<PdfDocument[]> {
-  const missingText = pdfs.filter((pdf) => shouldBackfillPdf(pdf));
+  const missingKeys = await getMissingPdfSearchTextFilenames(pdfs);
+  const missingText = pdfs.filter((pdf) => shouldBackfillPdf(pdf, missingKeys));
   if (missingText.length === 0) return pdfs;
 
   const patches = new Map<string, PdfSearchTextPatch>();
 
-  for (const pdf of missingText) {
-    const buffer = await getPdfFile(pdf.filename);
-    if (!buffer) continue;
-
-    const extraction = await extractPdfText(buffer);
-    if ('error' in extraction) continue;
-
-    patches.set(pdf.id, {
-      searchText: extraction.text,
-      searchTextExtractedAt: new Date().toISOString(),
-    });
+  for (const filename of new Set(missingText.map((pdf) => pdf.filename))) {
+    let extractedAt: string;
+    try {
+      extractedAt = await preparePdfSearchText(filename, pdfs, false);
+    } catch (error) {
+      if (error instanceof PdfSearchTextSkippedError) continue;
+      throw error;
+    }
+    for (const pdf of pdfs.filter((item) => item.filename === filename)) {
+      patches.set(pdf.id, { searchTextExtractedAt: extractedAt });
+    }
   }
 
   if (patches.size > 0) await applyPdfSearchTextPatches(patches);
@@ -112,6 +94,28 @@ async function applyPdfSearchTextPatches(
   await mutatePdfs((currentPdfs) => mergePdfSearchTextPatches(currentPdfs, patches));
 }
 
-function shouldBackfillPdf(pdf: PdfDocument, force = false): boolean {
-  return Boolean(pdf.filename && (force || !pdf.searchText));
+class PdfSearchTextSkippedError extends Error {}
+
+async function preparePdfSearchText(filename: string, pdfs: PdfDocument[], force: boolean): Promise<string> {
+  const { text: inlineText, conflict } = sharedPdfInlineText(pdfs, filename);
+  if (conflict) throw new PdfSearchTextSkippedError('Records sharing this file have conflicting search text');
+  const storedText = await getPdfSearchText(filename);
+  if (!force && inlineText && storedText && inlineText !== storedText) {
+    throw new PdfSearchTextSkippedError('Stored and inline PDF search text differ');
+  }
+
+  let text = force ? undefined : inlineText || storedText;
+  if (!text) {
+    const buffer = await getPdfFile(filename);
+    if (!buffer) throw new PdfSearchTextSkippedError('Stored PDF file was not found');
+    const extraction = await extractPdfText(buffer);
+    if ('error' in extraction) throw new PdfSearchTextSkippedError(extraction.error);
+    text = extraction.text;
+  }
+  if (storedText !== text) await savePdfSearchText(filename, text, { overwrite: force });
+  return new Date().toISOString();
+}
+
+function shouldBackfillPdf(pdf: PdfDocument, missingKeys: ReadonlySet<string>, force = false): boolean {
+  return Boolean(pdf.filename && (force || (!pdf.searchText && (!pdf.searchTextExtractedAt || missingKeys.has(pdf.filename)))));
 }

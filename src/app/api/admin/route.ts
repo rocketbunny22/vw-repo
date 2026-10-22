@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'deletePdf') {
-      const snapshot = await getAllPdfs();
+      const snapshot = await getAllPdfs({ withDownloads: false });
       const removed = snapshot.find((pdf) => pdf.id === pdfId);
       if (!removed) {
         return NextResponse.json({ error: 'PDF not found' }, { status: 404 });

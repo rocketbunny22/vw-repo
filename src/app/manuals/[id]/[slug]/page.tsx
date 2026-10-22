@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { getAllPdfs } from '@/data/pdfs';
+import { getApprovedPdfById } from '@/data/pdfs';
 import { generations } from '@/data/generations';
 import type { PdfDocument } from '@/types';
 import { pdfManualPath, pdfViewUrl } from '@/lib/pdfUrls';
@@ -18,8 +18,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 const getApprovedPdf = cache(async (id: string): Promise<PdfDocument | undefined> => {
-  const pdfs = await getAllPdfs();
-  return pdfs.find((pdf) => pdf.id === id && pdf.approved !== false);
+  return (await getApprovedPdfById(id)) ?? undefined;
 });
 
 function manualTitle(title: string) {

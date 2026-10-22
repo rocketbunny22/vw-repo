@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { generations } from '@/data/generations';
 import { diyGuides } from '@/data/diyGuides';
-import { getAllPdfs } from '@/data/pdfs';
+import { getAllPdfs, getPdfSearchTexts } from '@/data/pdfs';
 import { DiyGuide, PdfDocument } from '@/types';
 import { spanishGuideContent } from '@/data/diyGuides.es-MX';
 import { generationDescriptionsEs, systemNamesEs, toSpanishPath } from '@/lib/localization';
@@ -9,6 +9,7 @@ import { getUserGuides } from '@/data/guides';
 import { consumeRateLimit, isRedisUnavailableError, redisUnavailableResponse } from '@/lib/redis';
 import { requestClientIdentifier } from '@/lib/validation';
 import { pdfManualPath } from '@/lib/pdfUrls';
+import { resolvePdfSearchText } from '@/lib/pdfSearchMerge';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +60,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ results: [] });
     }
 
-    const pdfs = (await getAllPdfs()).filter((pdf) => pdf.approved !== false);
+    const pdfs = (await getAllPdfs({ withDownloads: false })).filter((pdf) => pdf.approved !== false);
+    const pdfSearchTexts = await getPdfSearchTexts(pdfs);
 
     const approvedUserGuides = (await getUserGuides()).filter((guide) => guide.approved);
     const allGuides = [...diyGuides, ...approvedUserGuides];
@@ -73,7 +75,7 @@ export async function GET(request: NextRequest) {
     const results = [
       ...searchGenerationSystems(query, terms, locale),
       ...searchGenerations(query, terms, locale),
-      ...searchPdfs(pdfs, query, terms),
+      ...searchPdfs(pdfs, pdfSearchTexts, query, terms),
       ...searchGuides(searchableGuides, query, terms, locale),
     ]
       .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
@@ -87,7 +89,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-function searchPdfs(pdfs: PdfDocument[], query: string, terms: string[]): SearchResult[] {
+function searchPdfs(pdfs: PdfDocument[], searchTexts: ReadonlyMap<string, string>, query: string, terms: string[]): SearchResult[] {
   return pdfs
     .map((pdf): SearchResult | null => {
       const metadata = [
@@ -101,13 +103,14 @@ function searchPdfs(pdfs: PdfDocument[], query: string, terms: string[]): Search
       ].filter(Boolean).join(' ');
 
       const metadataScore = scoreText(metadata, query, terms, 12);
-      const bodyScore = scoreText(pdf.searchText || '', query, terms, 3);
+      const searchText = resolvePdfSearchText(pdf, searchTexts);
+      const bodyScore = scoreText(searchText, query, terms, 3);
       const score = metadataScore + bodyScore;
 
       if (score <= 0) return null;
 
-      const context = bodyScore > 0 && pdf.searchText
-        ? createSnippet(pdf.searchText, terms)
+      const context = bodyScore > 0 && searchText
+        ? createSnippet(searchText, terms)
         : undefined;
 
       return {
