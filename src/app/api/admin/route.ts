@@ -11,6 +11,8 @@ import { PdfDocument, User } from '@/types';
 import { deleteUserAccount } from '@/lib/accountDeletion';
 import { boundedString, INPUT_LIMITS, isValidGeneration, isValidSystem, readJsonObject } from '@/lib/validation';
 import { rejectUntrustedMutation } from '@/lib/requestSecurity';
+import { clearSiteAnnouncement, getSiteAnnouncement, setSiteAnnouncement } from '@/data/announcement';
+import { normalizeAnnouncementMessage } from '@/lib/announcement';
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const resend = RESEND_API_KEY ? new Resend(RESEND_API_KEY) : null;
@@ -23,12 +25,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
 
-    const [users, pdfs, guides, comments, feedback] = await Promise.all([
+    const [users, pdfs, guides, comments, feedback, announcement] = await Promise.all([
       getUsers(),
       getAllPdfs(),
       getUserGuides(),
       getComments(),
       getFeedback(),
+      getSiteAnnouncement(),
     ]);
 
     const usersWithoutPassword = users.map((u) => ({
@@ -49,7 +52,7 @@ export async function GET(request: NextRequest) {
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
     };
 
-    return NextResponse.json({ users: usersWithoutPassword, pdfs, guides, moderation });
+    return NextResponse.json({ users: usersWithoutPassword, pdfs, guides, moderation, announcement });
   } catch (error) {
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();
     console.error('Admin load error:', error);
@@ -84,11 +87,26 @@ export async function POST(request: NextRequest) {
       guideId?: string;
       feedbackId?: string;
       commentId?: string;
+      message?: unknown;
     };
     const { action, userId, pdfId, role, force } = body;
 
     if (!boundedString(action, 50)) {
       return NextResponse.json({ error: 'Valid action is required' }, { status: 400 });
+    }
+
+    if (action === 'setAnnouncement') {
+      const message = normalizeAnnouncementMessage(body.message);
+      if (!message) {
+        return NextResponse.json({ error: 'Announcement must be between 1 and 280 characters' }, { status: 400 });
+      }
+      const announcement = await setSiteAnnouncement(message);
+      return NextResponse.json({ success: true, announcement });
+    }
+
+    if (action === 'clearAnnouncement') {
+      await clearSiteAnnouncement();
+      return NextResponse.json({ success: true, announcement: null });
     }
 
     if (action === 'deleteUser') {

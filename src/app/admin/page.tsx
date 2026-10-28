@@ -1,10 +1,13 @@
 'use client';
 
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { generations } from '@/data/generations';
 import { useLanguage } from '@/components/LanguageProvider';
 import { localizedPath } from '@/lib/localization';
+import { MAX_ANNOUNCEMENT_LENGTH } from '@/lib/announcement';
+import AnnouncementBar from '@/components/AnnouncementBar';
+import type { SiteAnnouncement } from '@/types';
 
 interface User {
   id: string;
@@ -103,6 +106,10 @@ export default function AdminPage() {
   const [editForm, setEditForm] = useState({ title: '', description: '', generation: '', system: '', model: '' });
   const [forceBackfill, setForceBackfill] = useState(false);
   const [backfillResult, setBackfillResult] = useState<BackfillResult | null>(null);
+  const [announcement, setAnnouncement] = useState<SiteAnnouncement | null>(null);
+  const [announcementDraft, setAnnouncementDraft] = useState('');
+  const [announcementStatus, setAnnouncementStatus] = useState('');
+  const announcementDraftDirty = useRef(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -118,6 +125,8 @@ export default function AdminPage() {
       setPdfs(data.pdfs || []);
       setGuides(data.guides || []);
       setModeration(data.moderation || { pendingPdfs: [], pendingGuides: [], feedback: [], comments: [] });
+      setAnnouncement(data.announcement || null);
+      if (!announcementDraftDirty.current) setAnnouncementDraft(data.announcement?.message || '');
     } catch {
       setError('Failed to load data');
     }
@@ -299,6 +308,34 @@ export default function AdminPage() {
       }
     } catch {
       setError('Backfill failed');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const updateAnnouncement = async (action: 'setAnnouncement' | 'clearAnnouncement') => {
+    setActionLoading('announcement');
+    setError('');
+    setAnnouncementStatus('');
+
+    try {
+      const response = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, ...(action === 'setAnnouncement' ? { message: announcementDraft } : {}) }),
+      });
+      const data = await response.json();
+      if (!data.success) {
+        setError(data.error || 'Announcement update failed');
+        return;
+      }
+      setAnnouncement(data.announcement);
+      setAnnouncementDraft(data.announcement?.message || '');
+      announcementDraftDirty.current = false;
+      setAnnouncementStatus(action === 'setAnnouncement' ? 'Announcement published.' : 'Announcement removed.');
+      router.refresh();
+    } catch {
+      setError('Announcement update failed');
     } finally {
       setActionLoading(null);
     }
@@ -801,6 +838,63 @@ export default function AdminPage() {
 
           {activeTab === 'tools' && (
             <div className="space-y-6">
+              <section className="rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_10px_28px_rgba(55,42,28,0.06)]">
+                <div className="mb-4 flex flex-wrap items-center gap-3">
+                  <h2 className="text-xl font-bold text-vw-blue">Site announcement</h2>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${announcement ? 'bg-[#55745d]/15 text-[#3f6549]' : 'bg-vw-cream text-vw-muted'}`}>
+                    {announcement ? 'Live' : 'No announcement'}
+                  </span>
+                </div>
+                <p className="mb-5 max-w-2xl text-sm leading-relaxed text-vw-muted">
+                  Publish a short message in the bar beneath the navigation on every page. Visitors see updates on their next page load or refresh.
+                </p>
+                <form onSubmit={(event) => { event.preventDefault(); void updateAnnouncement('setAnnouncement'); }} className="space-y-4">
+                  <div>
+                    <label htmlFor="announcement-message" className="mb-2 block text-sm font-semibold text-vw-dark">Message</label>
+                    <textarea
+                      id="announcement-message"
+                      value={announcementDraft}
+                      onChange={(event) => {
+                        announcementDraftDirty.current = true;
+                        setAnnouncementDraft(event.target.value);
+                      }}
+                      maxLength={MAX_ANNOUNCEMENT_LENGTH}
+                      rows={3}
+                      placeholder="Share a site update with visitors..."
+                      className="w-full rounded-md border border-vw-line bg-vw-cream px-4 py-3 text-sm text-vw-dark outline-none focus:border-vw-gold focus:ring-2 focus:ring-vw-gold/20"
+                    />
+                    <p className="mt-1 text-right text-xs text-vw-muted">{announcementDraft.length}/{MAX_ANNOUNCEMENT_LENGTH}</p>
+                  </div>
+                  {announcementDraft.trim() && (
+                    <div>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-vw-muted">Preview</p>
+                      <div className="overflow-hidden rounded-lg">
+                        <AnnouncementBar announcement={{ message: announcementDraft.trim(), updatedAt: '' }} locale={locale} />
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button type="submit" disabled={actionLoading === 'announcement' || !announcementDraft.trim()} className="btn-primary disabled:cursor-not-allowed disabled:opacity-50">
+                      {actionLoading === 'announcement' ? 'Saving...' : announcement ? 'Update announcement' : 'Publish announcement'}
+                    </button>
+                    {announcementDraft !== (announcement?.message || '') && (
+                      <button type="button" onClick={() => {
+                        announcementDraftDirty.current = false;
+                        setAnnouncementDraft(announcement?.message || '');
+                      }} className="text-sm font-semibold text-vw-link-blue underline-offset-4 hover:underline">
+                        Discard changes
+                      </button>
+                    )}
+                    {announcement && (
+                      <button type="button" onClick={() => void updateAnnouncement('clearAnnouncement')} disabled={actionLoading === 'announcement'} className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50">
+                        Remove announcement
+                      </button>
+                    )}
+                    {announcementStatus && <span role="status" className="text-sm font-medium text-[#3f6549]">{announcementStatus}</span>}
+                  </div>
+                </form>
+              </section>
+
               <div className="rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_10px_28px_rgba(55,42,28,0.06)]">
                 <h3 className="text-xl font-bold mb-4">PDF Search Backfill</h3>
                 <p className="text-gray-600 mb-4">

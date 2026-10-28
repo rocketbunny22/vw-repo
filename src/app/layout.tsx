@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
+import AnnouncementBar from "@/components/AnnouncementBar";
 import Footer from "@/components/Footer";
+import { getSiteAnnouncement } from "@/data/announcement";
+import { isRedisUnavailableError } from "@/lib/redis";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Analytics } from '@vercel/analytics/next';
@@ -79,7 +82,13 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const requestHeaders = await headers();
+  const [requestHeaders, announcement] = await Promise.all([
+    headers(),
+    getSiteAnnouncement().catch((error: unknown) => {
+      if (!isRedisUnavailableError(error)) console.error('Announcement load error:', error);
+      return null;
+    }),
+  ]);
   const locale = requestHeaders.get('x-vw-locale') === 'es-MX' ? 'es-MX' : 'en';
   const localizedWebsiteJsonLd = locale === 'es-MX'
     ? {
@@ -107,6 +116,7 @@ export default async function RootLayout({
         <LanguageProvider initialLocale={locale}>
           <AuthProvider>
             <Navbar />
+            <AnnouncementBar announcement={announcement} locale={locale} />
             <main className="flex-grow">
               {children}
             </main>

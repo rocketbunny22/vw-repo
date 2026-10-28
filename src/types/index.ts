@@ -32,6 +32,11 @@ export interface VehicleModel {
   weight: string;
 }
 
+export interface SiteAnnouncement {
+  message: string;
+  updatedAt: string;
+}
+
 export interface PdfDocument {
   id: string;
   filename: string;
