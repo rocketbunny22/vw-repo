@@ -1,5 +1,6 @@
 'use client';
 
+import ContributionPrompt from '@/components/ContributionPrompt';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -8,7 +9,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import { useSelectedVehicle } from '@/components/SelectedVehicleProvider';
 import UiIcon from '@/components/UiIcon';
-import { localizedPath } from '@/lib/localization';
+import { contributionPath } from '@/lib/contributions';
 import { systemName, systemNames } from '@/lib/resourceSearch';
 import type { PublicPdfSummary } from '@/types';
 import { availableModels, findManuals, generationName } from './libraryCatalog';
@@ -75,7 +76,7 @@ export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfS
     <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-center justify-between gap-3 pt-7 pb-3 sm:pt-10 sm:pb-5">
         <h1 className="text-4xl font-bold text-vw-blue md:text-5xl">{es ? 'Manuales' : 'Manuals'}</h1>
-        <Link href={localizedPath('/upload', locale)} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-vw-link-blue hover:underline">
+        <Link href={contributionPath('pdf', { generation, system }, locale)} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-vw-link-blue hover:underline">
           <span className="text-lg" aria-hidden="true">+</span> {es ? 'Subir PDF' : 'Upload PDF'}
         </Link>
       </header>
@@ -195,10 +196,8 @@ export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfS
       {visible.length === 0 ? (
         <div className="rounded-xl border border-dashed border-vw-line bg-vw-paper px-4 py-10 text-center">
           <h2 className="text-2xl font-bold text-vw-blue">{es ? 'No se encontraron manuales' : 'No manuals found'}</h2>
-          {initialPdfs.length > 0 ? (
+          {initialPdfs.length > 0 && (
             <button className="btn-primary mt-5" type="button" onClick={reset}>{es ? 'Ver todos los manuales' : 'Show all manuals'}</button>
-          ) : (
-            <Link href={localizedPath('/upload', locale)} className="btn-primary mt-5 inline-block">{es ? 'Subir PDF' : 'Upload PDF'}</Link>
           )}
         </div>
       ) : (
@@ -222,6 +221,7 @@ export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfS
           </button>
         </div>
       )}
+      <ContributionPrompt generation={generation} system={system} />
     </div>
   );
 }

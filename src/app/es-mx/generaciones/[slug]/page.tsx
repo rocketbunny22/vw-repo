@@ -1,3 +1,4 @@
+import ContributionPrompt from '@/components/ContributionPrompt';
 import { SystemArt } from '@/components/SystemArt';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -170,6 +171,13 @@ export default async function SpanishGenerationPage({ params }: { params: Promis
               ))}
             </div>
           </div>
+        </section>
+      )}
+
+      {!pdfsUnavailable && !relatedPdfs.length && (
+        <section className="mx-auto w-full max-w-7xl px-4">
+          <p className="text-vw-muted">Aún no hay manuales para esta generación.</p>
+          <ContributionPrompt generation={generation.id} />
         </section>
       )}
 

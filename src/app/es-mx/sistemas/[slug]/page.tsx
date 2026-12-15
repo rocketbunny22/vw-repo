@@ -1,3 +1,4 @@
+import ContributionPrompt from '@/components/ContributionPrompt';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
@@ -200,6 +201,7 @@ export default async function SpanishSystemPage({
                 Explorar guías de {selectedGeneration.name}
               </Link>
             </div>
+            {!pdfResult.unavailable && <ContributionPrompt generation={selectedGeneration.id} system={englishSlug} />}
           </div>
         </section>
       )}

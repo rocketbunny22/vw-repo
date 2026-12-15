@@ -1,5 +1,6 @@
 'use client';
 
+import ContributionPrompt from '@/components/ContributionPrompt';
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -146,6 +147,7 @@ export default function GuidesClient({ initialGuides, spanish = false }: {
           );
         })}
       </div>
+      <ContributionPrompt primary="guide" generation={generation} system={system} />
     </div>
   );
 }

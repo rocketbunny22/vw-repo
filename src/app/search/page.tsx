@@ -1,5 +1,6 @@
 'use client';
 
+import ContributionPrompt from '@/components/ContributionPrompt';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -74,7 +75,7 @@ function Results({ request, query, reset }: { request: string; query: string; re
   const [response, setResponse] = useState<SearchResponse>();
   const [failure, setFailure] = useState<number>();
   const [attempt, setAttempt] = useState(0);
-  const { generation, terms } = parseResourceQuery(query);
+  const { generation, terms, system } = parseResourceQuery(query);
   const highlights = generation ? [generation, ...terms] : terms;
 
   useEffect(() => {
@@ -123,6 +124,7 @@ function Results({ request, query, reset }: { request: string; query: string; re
         <p className="mt-1 text-vw-muted">{es ? 'Prueba con menos palabras o explora por sistema.' : 'Try fewer words or browse by system.'}</p>
         {reset && <Link className="mt-3 inline-block font-semibold text-vw-link-blue underline" href={reset}>{es ? 'Quitar filtros' : 'Clear filters'}</Link>}
       </div>
+      <ContributionPrompt generation={generation || new URLSearchParams(request).get('gen') || undefined} system={system} />
       <BrowseLinks />
     </div>
   );

@@ -1,12 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { contributionIntent } from '@/lib/contributions';
 import Link from 'next/link';
 import { useLanguage } from '@/components/LanguageProvider';
 import { localizedPath } from '@/lib/localization';
 
 export default function LoginPage() {
+  return <Suspense><LoginForm /></Suspense>;
+}
+
+function LoginForm() {
   const { locale } = useLanguage();
+  const intent = contributionIntent(useSearchParams(), locale);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -29,7 +36,7 @@ export default function LoginPage() {
       const data = await response.json();
 
       if (data.success) {
-        window.location.assign(localizedPath('/profile', locale));
+        window.location.assign(intent?.destination ?? localizedPath('/profile', locale));
       } else {
         setError(data.error || 'Invalid credentials');
       }
@@ -81,7 +88,7 @@ export default function LoginPage() {
               <p className="mb-6 text-lg leading-relaxed text-vw-dark">
                 If that email exists, a reset link has been sent.
               </p>
-              <Link href={localizedPath('/login', locale)} className="font-semibold text-vw-link-blue underline-offset-4 hover:underline">
+              <Link href={intent?.login ?? localizedPath('/login', locale)} className="font-semibold text-vw-link-blue underline-offset-4 hover:underline">
                 Back to login
               </Link>
             </div>
@@ -146,7 +153,10 @@ export default function LoginPage() {
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-vw-gold-light">Your garage</p>
           <h1 className="mb-3 text-3xl font-bold text-white sm:text-4xl">Sign In</h1>
           <p className="max-w-xl text-lg leading-relaxed text-vw-steel">
-            Welcome back to VW Repo.
+            {intent ? (intent.kind === 'pdf'
+              ? locale === 'es-MX' ? 'Continúa para compartir tu PDF.' : 'Continue to upload your PDF.'
+              : locale === 'es-MX' ? 'Continúa para escribir tu guía.' : 'Continue to write your repair guide.')
+              : "Welcome back to VW Repo."}
           </p>
         </div>
       </header>
@@ -203,7 +213,7 @@ export default function LoginPage() {
             </p>
             <p className="mt-4 border-t border-vw-line pt-5 text-center text-sm text-vw-muted">
               Don&apos;t have an account?{' '}
-              <Link href={localizedPath('/signup', locale)} className="font-semibold text-vw-link-blue underline-offset-4 hover:underline">
+              <Link href={intent?.signup ?? localizedPath('/signup', locale)} className="font-semibold text-vw-link-blue underline-offset-4 hover:underline">
                 Create one
               </Link>
             </p>

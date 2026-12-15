@@ -1,3 +1,4 @@
+import ContributionPrompt from '@/components/ContributionPrompt';
 import { SystemArt } from '@/components/SystemArt';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -207,9 +208,10 @@ export default async function GenerationPage({
               The manual inventory is temporarily unavailable. The generation specifications and guides on this page remain available.
             </div>
           ) : relatedPdfs.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-vw-line bg-vw-paper p-4 text-vw-muted">
-              No PDFs have been uploaded for this generation yet.
-            </div>
+            <>
+              <p className="text-vw-muted">No PDFs have been uploaded for this generation yet.</p>
+              <ContributionPrompt generation={generation.id} />
+            </>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {relatedPdfs.slice(0, 6).map((pdf) => (

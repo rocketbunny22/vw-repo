@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { generations } from '@/data/generations';
 import { PublicGuideSummary } from '@/types';
 import { useLanguage } from '@/components/LanguageProvider';
-import { localizedPath } from '@/lib/localization';
+import { contributionContext, contributionPath } from '@/lib/contributions';
 
 const systemsList = [
   { id: 'engine', name: 'Engine' },
@@ -50,6 +50,8 @@ export default function SubmitGuidePage() {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const checkAuth = useCallback(async () => {
+    const context = contributionContext(new URLSearchParams(window.location.search));
+    const login = contributionPath('guide', context, locale, 'login');
     try {
       const response = await fetch('/api/auth');
       const data = await response.json();
@@ -59,9 +61,12 @@ export default function SubmitGuidePage() {
       }
       
       if (!data.authenticated) {
-        router.push(localizedPath('/login', locale));
+        router.replace(login);
         return;
       }
+
+      setGeneration(context.generation ?? '');
+      setSystem(context.system ?? '');
 
       try {
         const guidesResponse = await fetch('/api/guides');
@@ -71,7 +76,7 @@ export default function SubmitGuidePage() {
         setExistingGuides([]);
       }
     } catch {
-      router.push(localizedPath('/login', locale));
+      router.replace(login);
     } finally {
       setLoading(false);
     }

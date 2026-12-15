@@ -1,12 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { contributionIntent } from '@/lib/contributions';
 import Link from 'next/link';
 import { useLanguage } from '@/components/LanguageProvider';
 import { localizedPath } from '@/lib/localization';
 
 export default function SignupPage() {
+  return <Suspense><SignupForm /></Suspense>;
+}
+
+function SignupForm() {
   const { locale } = useLanguage();
+  const intent = contributionIntent(useSearchParams(), locale);
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -40,7 +47,7 @@ export default function SignupPage() {
       const data = await response.json();
 
       if (data.success) {
-        window.location.assign(localizedPath('/my-vw?welcome=1', locale));
+        window.location.assign(intent?.destination ?? localizedPath('/my-vw?welcome=1', locale));
       } else {
         setError(data.error || 'Signup failed');
       }
@@ -58,7 +65,10 @@ export default function SignupPage() {
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-vw-gold-light">Join the community</p>
           <h1 className="mb-3 text-3xl font-bold text-white sm:text-4xl">Create Account</h1>
           <p className="max-w-xl text-lg leading-relaxed text-vw-steel">
-            Join the VW Repo community.
+            {intent ? (intent.kind === 'pdf'
+              ? locale === 'es-MX' ? 'Continúa para compartir tu PDF.' : 'Continue to upload your PDF.'
+              : locale === 'es-MX' ? 'Continúa para escribir tu guía.' : 'Continue to write your repair guide.')
+              : "Join the VW Repo community."}
           </p>
         </div>
       </header>
@@ -137,7 +147,7 @@ export default function SignupPage() {
 
             <p className="mt-6 border-t border-vw-line pt-5 text-center text-sm text-vw-muted">
               Already have an account?{' '}
-              <Link href={localizedPath('/login', locale)} className="font-semibold text-vw-link-blue underline-offset-4 hover:underline">
+              <Link href={intent?.login ?? localizedPath('/login', locale)} className="font-semibold text-vw-link-blue underline-offset-4 hover:underline">
                 Sign in
               </Link>
             </p>

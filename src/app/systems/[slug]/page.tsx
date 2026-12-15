@@ -1,3 +1,4 @@
+import ContributionPrompt from '@/components/ContributionPrompt';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { diyGuides } from '@/data/diyGuides';
@@ -312,6 +313,7 @@ export default async function SystemsPage({
                 Browse All {selectedGen.name} Guides
               </Link>
             </div>
+            {!pdfsUnavailable && <ContributionPrompt generation={selectedGen.id} system={slug} />}
           </div>
         </section>
       )}

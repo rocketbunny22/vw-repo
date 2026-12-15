@@ -1,5 +1,6 @@
 'use client';
 
+import ContributionPrompt from '@/components/ContributionPrompt';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -75,7 +76,7 @@ export default function WorkshopHome({ children }: { children: React.ReactNode }
             ))}
           </div>
         </section>
-        <section id="generations" className="border-t border-vw-line pb-8 pt-6 sm:pb-12 sm:pt-8">
+        <section id="generations" className="border-t border-vw-line pt-6 sm:pt-8">
           <div id="generaciones" className="mb-3 flex flex-wrap items-center justify-between gap-1">
             <h2 className={sectionTitle}>{es ? 'Generaciones' : 'Explore generations'}</h2>
             <button aria-expanded={expanded} aria-controls="generation-links" className="flex min-h-11 items-center gap-1 text-sm font-semibold text-vw-link-blue hover:underline"
@@ -101,14 +102,8 @@ export default function WorkshopHome({ children }: { children: React.ReactNode }
             ))}
           </div>
         </section>
+        <ContributionPrompt generation={selected?.id} />
         {children}
-        <aside className="flex flex-wrap items-center justify-between gap-4 border-t border-vw-line py-7">
-          <h2 className="text-xl font-bold text-vw-blue">{es ? 'Comparte lo que sabes' : 'Share your workshop knowledge'}</h2>
-          <div className="flex flex-wrap gap-3 text-sm">
-            <Link className="btn-secondary" href={href('/upload')}>{es ? 'Subir PDF' : 'Upload a PDF'}</Link>
-            <Link className="btn-secondary" href={href('/submit-guide')}>{es ? 'Enviar guía' : 'Submit a guide'}</Link>
-          </div>
-        </aside>
       </div>
     </>
   );

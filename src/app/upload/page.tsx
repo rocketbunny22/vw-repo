@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { generations } from '@/data/generations';
 import { PdfDocument } from '@/types';
 import { useLanguage } from '@/components/LanguageProvider';
-import { localizedPath } from '@/lib/localization';
+import { contributionContext, contributionPath } from '@/lib/contributions';
 
 const systemsList = [
   { id: 'engine', name: 'Engine' },
@@ -39,6 +39,8 @@ export default function UploadPage() {
     : [];
 
   const checkAuth = useCallback(async () => {
+    const context = contributionContext(new URLSearchParams(window.location.search));
+    const login = contributionPath('pdf', context, locale, 'login');
     try {
       const response = await fetch('/api/auth');
       const data = await response.json();
@@ -48,9 +50,12 @@ export default function UploadPage() {
       }
       
       if (!data.authenticated) {
-        router.push(localizedPath('/login', locale));
+        router.replace(login);
         return;
       }
+
+      if (context.generation) setGenerationsSelected([context.generation]);
+      setSystem(context.system ?? '');
 
       try {
         const pdfResponse = await fetch('/api/pdfs');
@@ -60,7 +65,7 @@ export default function UploadPage() {
         setExistingPdfs([]);
       }
     } catch {
-      router.push(localizedPath('/login', locale));
+      router.replace(login);
     } finally {
       setLoading(false);
     }
