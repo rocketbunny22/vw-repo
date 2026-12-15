@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 305" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <path stroke="#a8caca" stroke-width=".8" opacity=".55" d="M0 0v4"/>
+    </pattern>
+    <g id="spoke" stroke-width="1">
+      <path d="M-3-11-5-22Q0-25 5-22L3-11Z" fill="#102733"/>
+      <circle cy="-18" r="2.5"/>
+    </g>
+    <g id="wheel" stroke="#cee0dc" stroke-width="1.4">
+      <circle r="48" fill="#0d2531"/><circle r="45" stroke-dasharray="2 4"/><circle r="42" stroke-width=".7"/>
+      <circle r="35" stroke-width=".6"/><circle r="32"/><circle r="29" fill="url(#hatch)"/><circle r="26"/>
+      <use href="#spoke"/><use href="#spoke" transform="rotate(30)"/><use href="#spoke" transform="rotate(60)"/>
+      <use href="#spoke" transform="rotate(90)"/><use href="#spoke" transform="rotate(120)"/><use href="#spoke" transform="rotate(150)"/>
+      <use href="#spoke" transform="rotate(180)"/><use href="#spoke" transform="rotate(210)"/><use href="#spoke" transform="rotate(240)"/>
+      <use href="#spoke" transform="rotate(270)"/><use href="#spoke" transform="rotate(300)"/><use href="#spoke" transform="rotate(330)"/>
+      <circle r="10"/><circle r="6" stroke="#efbf77"/>
+      <path stroke-width="1" d="m-4-2 2 5 2-4 2 4 2-5m-5-2 1 2 1-2"/>
+    </g>
+    <path id="cross" d="M-6 0H6M0-6V6" stroke="#dea753"/>
+  </defs>
+  <g stroke="#8dc6cb" opacity=".43" stroke-width=".8">
+    <path d="M12 250H648M12 202H648M12 48H648M47 22v263M612 22v263M154 13v274M511 13v274" stroke-dasharray="6 5"/>
+    <path d="M47 26H612M154 274H511M632 48v202M613 48h30M613 250h30"/>
+  </g>
+  <g stroke="#edb760" stroke-width="1.5">
+    <path d="m42 31 10-10m555 10 10-10M149 279l10-10m347 10 10-10M627 53l10-10m-10 212 10-10"/>
+    <use href="#cross" x="47" y="48"/><use href="#cross" x="612" y="48"/>
+    <use href="#cross" x="47" y="250"/><use href="#cross" x="612" y="250"/>
+  </g>
+  <g stroke="#d3e3df" stroke-width="2">
+    <path fill="#183b4a" d="m54 183 4-41q2-9 12-10l139-15 86-61q6-5 24-6 121-7 226 1l12 1 7 7 39 77 1 58-8 12-29 5c-3-80-110-79-113 1H211c-2-79-110-80-114 0l-34-1Z"/>
+    <path fill="url(#hatch)" d="M64 204h33l-1 9H60l-6-7zm149-1h239v11H213zm356-4 29-4-4 13-24 5z"/>
+    <path d="M60 142q216-18 543-13M60 150l143-11 400-4M62 164l538-8M214 195h238M210 117l365-1M292 59q23-12 269-1" stroke-width="1"/>
+    <path stroke="#e8b460" d="m61 174 44-2m99-3 255-5m103-1 39-1M62 178l41-2m104-3 250-5m108-1 35-1" stroke-width="2"/>
+    <path d="M92 215c0-88 124-88 124 0M448 215c0-89 126-89 126-5" stroke-width="3"/>
+    <path fill="#0d2634" d="M230 116l69-53 15-3 99-1-3 55zm194-2 3-55 94 2 25 52z"/>
+    <path stroke-width="1" d="M240 113l63-47 115-2m-13 48 3-47m24 45 2-46 84 2 21 43m-256 4 16-43M289 112l15-44"/>
+    <path fill="url(#hatch)" stroke="none" d="M252 110l58-42 34-1-54 43zm191-2 51-40h18l-50 40z"/>
+    <path stroke-width="1.1" d="M236 120q-8 1-10 16l4 62h183l3-41 3-99M223 119l-8 10M557 62l30 62 4 48M562 60l33 65m-34-47-7-11m8 18-11-18m12 26-14-25m16 34-17-30m20 39-17-29M258 119l40-2"/>
+    <path d="m216 116 76-54m-83 53-22-4m8-1 15 2m41 4 7-10h14l-11 11" />
+    <rect x="241" y="95" width="30" height="15" rx="4" fill="#15323e"/>
+    <path stroke-width="1.2" d="M245 106h22M380 141h25v6h-25zM383 144h15"/>
+    <path fill="#122d3b" d="M48 181h50l-3 13H47zm518-7 46-1v16h-42z"/>
+    <path d="M48 185h47m473-7h43M50 194h40l-4 9H54m40 8H57l-6 6h44"/>
+    <path fill="#edb760" stroke="#edb760" d="m58 149 8-1v14h-9zm521-11 24-1v15h-24z"/>
+    <path stroke="#153644" stroke-width="1" d="M583 139v12m5-12v12m5-12v12m5-12v12"/>
+    <circle cx="545" cy="144" r="8"/><circle cx="545" cy="144" r="5" stroke-width="1"/>
+    <use href="#wheel" x="154" y="202"/><use href="#wheel" x="511" y="202"/>
+  </g>
+  <g stroke="#a4cbca" opacity=".7" stroke-width=".8">
+    <path d="M12 253h635m-524 4h73m280 0h77M190 106l-45-37H89m448 29 51-60h51"/>
+    <circle cx="190" cy="106" r="3"/><circle cx="537" cy="98" r="3"/>
+  </g>
+  <g font-family="monospace" font-size="11" letter-spacing="2" fill="#efbf77">
+    <text x="89" y="62">01</text><text x="615" y="33">02</text>
+    <text x="333" y="295" text-anchor="middle">GOLF MK1  /  1974–1983</text>
+  </g>
+</svg>

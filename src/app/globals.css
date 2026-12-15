@@ -4,18 +4,18 @@
   --vw-blue: #102f43;
   --vw-blue-light: #315b70;
   --vw-link-blue: #17617a;
-  --vw-gold: #c58a3a;
+  --vw-gold: #d69b45;
   --vw-gold-light: #e4bb76;
-  --vw-dark: #142730;
+  --vw-dark: #102733;
   --vw-steel: #eee6da;
-  --vw-surface: #f7f2e9;
+  --vw-surface: #f7f4ed;
   --vw-paper: #fffdf8;
   --vw-cream: #fbf8f2;
   --vw-line: #d8ccbd;
   --vw-red: #a94e3b;
-  --vw-muted: #71685f;
-  --background: #f7f2e9;
-  --foreground: #2d2a26;
+  --vw-muted: #625e57;
+  --background: #f7f4ed;
+  --foreground: #26343b;
   --font-body: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
   --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 }
@@ -128,9 +128,61 @@ main h2 {
 }
 
 .badge-gold {
-  @apply border border-vw-gold/35 bg-vw-gold/10 text-vw-blue;
+  @apply border border-vw-gold/35 bg-[#faebcd] text-vw-blue;
 }
 
 .badge-green {
   @apply bg-[#55745d] text-white;
+}
+
+html { scroll-padding-top: 5rem; }
+button:enabled, summary, select:enabled { cursor: pointer; }
+
+.site-nav { box-shadow: inset 0 -1px rgb(255 255 255 / 13%); }
+
+.site-nav__logo {
+  font: 900 1.35rem/1 var(--font-body);
+  letter-spacing: -.045em;
+  border: 2px solid var(--vw-gold);
+  color: var(--vw-gold-light);
+  padding: .2rem .4rem;
+  border-radius: .38rem;
+  transform: skew(-6deg);
+}
+
+.site-nav__logo span { color: var(--vw-cream); margin-left: .12em; }
+
+.site-nav__link {
+  @apply flex min-h-11 items-center gap-2 rounded-md px-3 hover:bg-white/10 aria-expanded:bg-white/10 aria-[current=page]:text-vw-gold-light;
+}
+
+.site-nav__panel {
+  @apply absolute top-full overflow-y-auto rounded-b-xl border border-vw-line bg-vw-paper p-2 text-vw-blue shadow-xl;
+  max-height: calc(100dvh - 8.5rem - env(safe-area-inset-bottom));
+}
+
+.site-nav__panel .site-nav__link {
+  @apply w-full hover:bg-vw-steel aria-[current=page]:text-vw-link-blue;
+}
+
+.mobile-tabs { padding-bottom: env(safe-area-inset-bottom); }
+@media screen and (width < 64rem) {
+  body { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
+  html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+}
+@media print {
+  body > header, body > aside, body > footer, .mobile-tabs, .site-nav { display: none !important; }
+  body { background: white; }
+}
+
+.workshop-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #102733 6%, transparent 84%),
+    linear-gradient(#98bac311 1px, transparent 1px) 0 0 / 26px 26px,
+    linear-gradient(90deg, #98bac311 1px, transparent 1px) 0 0 / 26px 26px,
+    radial-gradient(ellipse at 75% 44%, #194659, #102733 80%);
+  pointer-events: none;
 }

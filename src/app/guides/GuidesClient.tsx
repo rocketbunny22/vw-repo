@@ -1,233 +1,151 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
-import { PublicGuideSummary, VehicleProfile } from '@/types';
+import { useSearchParams } from 'next/navigation';
+import type { PublicGuideSummary } from '@/types';
 import { generations } from '@/data/generations';
 import BookmarkButton from '@/components/BookmarkButton';
 import UiIcon from '@/components/UiIcon';
+import { useSelectedVehicle } from '@/components/SelectedVehicleProvider';
+import { difficultyNamesEs, formatTimeEstimateEs, guideSlugsEs, localizedPath } from '@/lib/localization';
+import { systemName, systemNames } from '@/lib/resourceSearch';
 
-const systemsList = [
-  { id: 'engine', name: 'Engine' },
-  { id: 'suspension', name: 'Suspension' },
-  { id: 'brakes', name: 'Brakes' },
-  { id: 'electrical', name: 'Electrical' },
-  { id: 'transmission', name: 'Transmission' },
-  { id: 'body', name: 'Body & Interior' },
-  { id: 'cooling', name: 'Cooling System' },
-];
+const selectClass = 'min-h-11 min-w-0 rounded-md border border-vw-line bg-vw-paper px-2 text-base text-vw-dark sm:px-3';
 
-export default function GuidesClient({
-  initialGuides,
-  initialGeneration = 'all',
-  initialSystem = 'all',
-}: {
+export default function GuidesClient({ initialGuides, spanish = false }: {
   initialGuides: PublicGuideSummary[];
-  initialGeneration?: string;
-  initialSystem?: string;
+  spanish?: boolean;
 }) {
-  const [selectedGeneration, setSelectedGeneration] = useState<string>(initialGeneration);
-  const [selectedSystem, setSelectedSystem] = useState<string>(initialSystem);
-  const [difficulty, setDifficulty] = useState<string>('all');
-  const [vehicle, setVehicle] = useState<VehicleProfile | null>(null);
+  const locale = spanish ? 'es-MX' : 'en';
+  const { vehicle } = useSelectedVehicle();
+  const params = useSearchParams();
+  const generation = params.get('generation') || '';
+  const system = params.get('system') || '';
+  const difficulty = params.get('difficulty') || '';
   const [bookmarkedGuideIds, setBookmarkedGuideIds] = useState<string[]>([]);
 
   useEffect(() => {
-    async function loadVehicle() {
-      try {
-        const res = await fetch('/api/user/vehicle');
-        const data = await res.json();
-        if (data.vehicle) setVehicle(data.vehicle);
-      } catch { /* optional */ }
-    }
-    loadVehicle();
+    const controller = new AbortController();
+    fetch('/api/user/bookmarks', { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (Array.isArray(data?.bookmarks?.guideIds)) setBookmarkedGuideIds(data.bookmarks.guideIds);
+      }).catch(() => { /* Optional for guests */ });
+    return () => controller.abort();
   }, []);
 
-  useEffect(() => {
-    async function loadBookmarks() {
-      try {
-        const response = await fetch('/api/user/bookmarks');
-        if (!response.ok) return;
-        const data = await response.json();
-        if (Array.isArray(data.bookmarks?.guideIds)) {
-          setBookmarkedGuideIds(data.bookmarks.guideIds);
-        }
-      } catch {
-        // Bookmarks are optional for anonymous users.
-      }
+  function updateFilters(changes: Record<string, string>) {
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
     }
-
-    void loadBookmarks();
-  }, []);
-
-  function updateGuideBookmark(guideId: string, bookmarked: boolean) {
-    setBookmarkedGuideIds((ids) => (
-      bookmarked ? [...new Set([...ids, guideId])] : ids.filter((id) => id !== guideId)
-    ));
+    window.history.replaceState(null, '', url);
   }
 
-  const filteredGuides = initialGuides.filter((guide) => {
-    if (selectedGeneration !== 'all' && guide.generation !== selectedGeneration) return false;
-    if (selectedSystem !== 'all' && guide.system !== selectedSystem) return false;
-    if (difficulty !== 'all' && guide.difficulty !== difficulty) return false;
-    return true;
-  });
-
-  const getGenerationName = (id: string) => {
-    const gen = generations.find((g) => g.id === id);
-    return gen?.name || id;
-  };
-
-  const getSystemName = (id: string) => {
-    const sys = systemsList.find((s) => s.id === id);
-    return sys?.name || id;
-  };
-
-  const getDifficultyColor = (diff: string) => {
-    switch (diff) {
-      case 'easy': return 'bg-green-100 text-green-800';
-      case 'moderate': return 'bg-yellow-100 text-yellow-800';
-      case 'hard': return 'bg-red-100 text-red-800';
-      default: return 'bg-gray-100 text-gray-800';
-    }
-  };
-
-  const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  };
+  const filtered = initialGuides.filter((guide) => (
+    (!generation || guide.generation === generation)
+    && (!system || guide.system === system)
+    && (!difficulty || guide.difficulty === difficulty)
+  ));
+  const levels = { easy: 'Easy', moderate: 'Moderate', hard: 'Hard' };
 
   return (
-    <div className="flex flex-col">
-      <section className="border-b border-vw-gold/35 bg-[linear-gradient(135deg,var(--vw-dark),var(--vw-blue))] py-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h1 className="text-4xl font-bold text-white mb-4">DIY Guides</h1>
-          <p className="max-w-3xl text-xl leading-relaxed text-vw-steel">
-            Step-by-step tutorials for maintaining and modifying your VW.
-          </p>
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
+      <h1 className="mb-2 text-4xl font-bold text-vw-blue">
+        {spanish ? 'Guías de reparación' : 'DIY guides'}
+      </h1>
+      <p className="text-vw-muted">
+        {spanish ? 'Elige una guía y marca cada tarea en el modo taller.' : 'Choose a repair and check off tasks in workshop mode.'}
+      </p>
+      <div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <select className={selectClass} aria-label={spanish ? 'Generación' : 'Generation'}
+          value={generation} onChange={(e) => updateFilters({ generation: e.target.value })}>
+          <option value="">{spanish ? 'Generaciones' : 'All generations'}</option>
+          {generations.map((gen) => <option key={gen.id} value={gen.id}>{gen.name}</option>)}
+        </select>
+        <select className={selectClass} aria-label={spanish ? 'Sistema' : 'System'}
+          value={system} onChange={(e) => updateFilters({ system: e.target.value })}>
+          <option value="">{spanish ? 'Sistemas' : 'All systems'}</option>
+          {Object.keys(systemNames).map((id) => <option key={id} value={id}>{systemName(id, locale)}</option>)}
+        </select>
+        <select className={selectClass} aria-label={spanish ? 'Dificultad' : 'Difficulty'}
+          value={difficulty} onChange={(e) => updateFilters({ difficulty: e.target.value })}>
+          <option value="">{spanish ? 'Dificultad' : 'All levels'}</option>
+          {Object.entries(levels).map(([id, name]) => <option key={id} value={id}>{spanish ? difficultyNamesEs[id] : name}</option>)}
+        </select>
+        {vehicle && (
+          <button type="button" onClick={() => updateFilters({ generation: generation === vehicle.generation ? '' : vehicle.generation })}
+            aria-pressed={generation === vehicle.generation}
+            className="flex min-h-11 items-center justify-center gap-2 rounded-md border border-vw-line bg-vw-paper px-3 font-medium text-vw-blue aria-pressed:bg-vw-blue aria-pressed:text-white">
+            <UiIcon name="vehicle" />
+            {spanish ? 'Mi VW' : 'My VW'}
+          </button>
+        )}
+      </div>
+      <div className="my-2 flex min-h-11 items-center justify-between text-sm text-vw-muted">
+        <p role="status">
+          {filtered.length} {spanish ? (filtered.length === 1 ? 'guía' : 'guías') : (filtered.length === 1 ? 'guide' : 'guides')}
+        </p>
+        {(generation || system || difficulty) && (
+          <button type="button" onClick={() => updateFilters({ generation: '', system: '', difficulty: '' })}
+            className="min-h-11 font-semibold text-vw-link-blue underline">
+            {spanish ? 'Borrar filtros' : 'Clear filters'}
+          </button>
+        )}
+      </div>
+      {!filtered.length && (
+        <div className="rounded-xl border border-dashed border-vw-line bg-vw-paper px-4 py-10 text-center">
+          <h2 className="mb-2 text-2xl font-bold text-vw-blue">{spanish ? 'No hay guías con estos filtros' : 'No guides match these filters'}</h2>
+          <Link className="text-vw-link-blue underline" href={localizedPath('/library', locale)}>
+            {spanish ? 'Consultar manuales' : 'Browse manuals'}
+          </Link>
         </div>
-      </section>
-
-      <section className="border-b border-vw-line bg-vw-paper py-6 shadow-[0_8px_24px_rgba(55,42,28,0.04)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row gap-4 flex-wrap">
-            <select
-              value={selectedGeneration}
-              onChange={(e) => setSelectedGeneration(e.target.value)}
-              className="rounded-md border border-vw-line bg-vw-cream px-4 py-2 text-vw-dark focus:border-vw-gold focus:outline-none focus:ring-2 focus:ring-vw-gold/20"
-            >
-              <option value="all">All Generations</option>
-              {generations.map((gen) => (
-                <option key={gen.id} value={gen.id}>
-                  {gen.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={selectedSystem}
-              onChange={(e) => setSelectedSystem(e.target.value)}
-              className="rounded-md border border-vw-line bg-vw-cream px-4 py-2 text-vw-dark focus:border-vw-gold focus:outline-none focus:ring-2 focus:ring-vw-gold/20"
-            >
-              <option value="all">All Systems</option>
-              {systemsList.map((sys) => (
-                <option key={sys.id} value={sys.id}>
-                  {sys.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={difficulty}
-              onChange={(e) => setDifficulty(e.target.value)}
-              className="rounded-md border border-vw-line bg-vw-cream px-4 py-2 text-vw-dark focus:border-vw-gold focus:outline-none focus:ring-2 focus:ring-vw-gold/20"
-            >
-              <option value="all">All Difficulties</option>
-              <option value="easy">Easy</option>
-              <option value="moderate">Moderate</option>
-              <option value="hard">Hard</option>
-            </select>
-            {vehicle && (
-              <button
-                onClick={() => setSelectedGeneration(selectedGeneration === vehicle.generation ? 'all' : vehicle.generation)}
-                className={`inline-flex items-center px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-                  selectedGeneration === vehicle.generation
-                    ? 'bg-vw-blue text-white'
-                    : 'border border-vw-line bg-vw-cream text-vw-blue hover:border-vw-gold/60 hover:bg-vw-surface'
-                }`}
-              >
-                <UiIcon name="vehicle" className="mr-1.5 h-4 w-4" />
-                My Car
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section className="flex-1 bg-vw-surface py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {filteredGuides.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-vw-line bg-vw-paper py-16 text-center">
-              <svg className="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-              </svg>
-              <p className="text-vw-muted">No guides found</p>
-              <p className="mt-2 text-sm text-vw-muted/75">Try adjusting your filters</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredGuides.map((guide) => (
-                <div
-                  key={guide.id}
-                  className="group overflow-hidden rounded-xl border border-vw-line bg-vw-paper shadow-[0_10px_28px_rgba(55,42,28,0.06)] transition-all hover:-translate-y-0.5 hover:border-vw-gold/55 hover:shadow-[0_16px_38px_rgba(55,42,28,0.1)]"
-                >
-                  <div className="p-6">
-                    <div className="flex items-start justify-between gap-3 mb-3">
-                      <div className="flex items-center gap-2">
-                        {guide.featured && (
-                          <span className="badge border border-vw-gold/40 bg-vw-gold/15 text-vw-blue">Featured</span>
-                        )}
-                        <span className={`badge ${getDifficultyColor(guide.difficulty)}`}>
-                          {guide.difficulty.charAt(0).toUpperCase() + guide.difficulty.slice(1)}
-                        </span>
-                      </div>
-                      <BookmarkButton
-                        itemType="guide"
-                        itemId={guide.id}
-                        initialBookmarked={bookmarkedGuideIds.includes(guide.id)}
-                        onChange={(bookmarked) => updateGuideBookmark(guide.id, bookmarked)}
-                      />
-                    </div>
-                    <Link href={`/guides/${guide.slug}`} className="block">
-                      <h3 className="font-bold text-vw-dark mb-2 line-clamp-2 hover:text-vw-blue">{guide.title}</h3>
-                    </Link>
-                    <div className="flex flex-wrap gap-2 mb-3">
-                      <span className="badge badge-blue">{getGenerationName(guide.generation)}</span>
-                      <span className="badge badge-gold">{getSystemName(guide.system)}</span>
-                    </div>
-                    <p className="mb-3 text-sm text-vw-muted">
-                      By{' '}
-                      {guide.authorId ? (
-                        <Link href={`/users/${encodeURIComponent(guide.author)}`} className="text-vw-blue hover:underline">
-                          {guide.author}
-                        </Link>
-                      ) : (
-                        guide.author
-                      )}{' '}
-                      • {guide.timeEstimate}
-                    </p>
-                    <div className="flex items-center justify-between border-t border-vw-line/70 pt-3 text-sm text-vw-muted">
-                      <span>{guide.views.toLocaleString()} views</span>
-                      <span>{formatDate(guide.createdAt)}</span>
-                    </div>
-                  </div>
+      )}
+      <div className="grid gap-3 md:grid-cols-2 lg:gap-5">
+        {filtered.map((guide) => {
+          const gen = generations.find((item) => item.id === guide.generation);
+          const englishOnly = spanish && !guideSlugsEs[guide.slug];
+          return (
+            <article key={guide.id} className="group relative flex min-w-0 gap-3 overflow-hidden rounded-xl border border-vw-line bg-vw-paper transition-colors hover:border-vw-gold sm:gap-5">
+              {gen && (
+                <div className="relative w-20 shrink-0 bg-vw-blue sm:w-32 lg:w-40">
+                  <Image src={gen.image} alt="" fill className="object-cover" sizes="(min-width:1024px) 160px, (min-width:640px) 128px, 80px" />
+                  <span className="absolute inset-x-0 bottom-0 bg-vw-dark/90 py-1.5 text-center text-xs font-bold text-white">{gen.name}</span>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
+              )}
+              <div className="min-w-0 flex-1 py-4 pr-3 [overflow-wrap:anywhere]">
+                <div className="mb-1.5 flex min-h-7 flex-wrap items-center gap-1.5 pr-10 text-xs font-bold text-vw-link-blue">
+                  {systemName(guide.system, locale)}
+                  {guide.featured && <span className="badge badge-gold">{spanish ? 'Destacada' : 'Featured'}</span>}
+                  {englishOnly && <span className="badge badge-blue">En inglés</span>}
+                </div>
+                <h2 className="text-xl leading-tight font-bold text-vw-blue group-hover:text-vw-link-blue sm:text-2xl">
+                  <Link href={localizedPath(`/guides/${guide.slug}`, englishOnly ? 'en' : locale)} className="after:absolute after:inset-0">
+                    {guide.title}
+                  </Link>
+                </h2>
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                  <span className="font-semibold capitalize">{spanish ? difficultyNamesEs[guide.difficulty] : guide.difficulty}</span>
+                  {guide.timeEstimate && <span>· {spanish ? formatTimeEstimateEs(guide.timeEstimate) : guide.timeEstimate}</span>}
+                </div>
+                <p className="mt-1 text-sm text-vw-muted">
+                  {spanish ? 'Por' : 'By'}{' '}
+                  {guide.authorId ? (
+                    <Link href={localizedPath(`/users/${encodeURIComponent(guide.author)}`, locale)} className="relative hover:underline">{guide.author}</Link>
+                  ) : guide.author}
+                  <span className="hidden lg:inline"> · {(guide.views ?? 0).toLocaleString(locale)} {spanish ? 'vistas' : 'views'} · {new Date(guide.createdAt).toLocaleDateString(locale, { dateStyle: 'medium', timeZone: 'UTC' })}</span>
+                </p>
+                <BookmarkButton itemType="guide" itemId={guide.id} initialBookmarked={bookmarkedGuideIds.includes(guide.id)}
+                  className="absolute top-2 right-2"
+                  onChange={(saved) => setBookmarkedGuideIds((ids) => saved ? [...ids, guide.id] : ids.filter((id) => id !== guide.id))} />
+              </div>
+            </article>
+          );
+        })}
+      </div>
     </div>
   );
 }

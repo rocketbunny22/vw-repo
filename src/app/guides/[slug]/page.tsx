@@ -7,8 +7,9 @@ import { generations } from '@/data/generations';
 import { getApprovedGuide } from '@/data/publicCatalog';
 import CatalogUnavailable from '@/components/CatalogUnavailable';
 import CommentsSection from '@/components/CommentsSection';
-import BookmarkButton from '@/components/BookmarkButton';
-import MarkdownContent from '@/components/MarkdownContent';
+import GuideHeader from '@/app/guides/GuideHeader';
+import GuideReader from '@/app/guides/GuideReader';
+import { splitGuide } from '@/app/guides/guideSteps';
 import { absoluteUrl, breadcrumbJsonLd, createMetadata, jsonLd, siteName, truncateDescription } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -109,14 +110,8 @@ export default async function GuidePage({
     { name: guide.title, path: pagePath },
   ]);
   
-  const getDifficultyColor = (diff: string) => {
-    switch (diff) {
-      case 'easy': return 'bg-green-100 text-green-800';
-      case 'moderate': return 'bg-yellow-100 text-yellow-800';
-      case 'hard': return 'bg-red-100 text-red-800';
-      default: return 'bg-gray-100 text-gray-800';
-    }
-  };
+  const { intro, steps, tools } = splitGuide(guide.content, diyGuides.includes(guide));
+  const progressKey = `vw-guide:en:${guide.id}:${guide.updatedAt || guide.createdAt}`;
 
   return (
     <div className="flex flex-col">
@@ -128,104 +123,19 @@ export default async function GuidePage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
       />
-      <section className="border-b border-vw-gold/35 bg-[linear-gradient(135deg,var(--vw-dark),var(--vw-blue))] py-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2 text-sm text-gray-300 mb-2">
-            <Link href="/" className="hover:text-vw-gold">Home</Link>
-            <span>/</span>
-            <Link href="/guides" className="hover:text-vw-gold">DIY Guides</Link>
-            <span>/</span>
-            <span className="text-vw-gold">{guide.title}</span>
-          </div>
-          <div className="flex items-center gap-3 mb-4">
-            <span className={`badge ${getDifficultyColor(guide.difficulty)}`}>
-              {guide.difficulty.charAt(0).toUpperCase() + guide.difficulty.slice(1)}
-            </span>
-            <span className="badge badge-blue">{gen?.name}</span>
-            <span className="badge badge-gold">{sys?.name}</span>
-          </div>
-          <div className="flex items-start justify-between gap-4">
-            <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">{guide.title}</h1>
-            <BookmarkButton itemType="guide" itemId={guide.id} className="mt-1 shrink-0" />
-          </div>
-          <p className="text-vw-steel">
-            By{' '}
-            {guide.authorId ? (
-              <Link href={`/users/${encodeURIComponent(guide.author)}`} className="hover:text-vw-gold hover:underline">
-                {guide.author}
-              </Link>
-            ) : (
-              guide.author
-            )}{' '}
-            • {guide.timeEstimate || '2-4 hours'} • {guide.views?.toLocaleString() || 0} views
-          </p>
-        </div>
-      </section>
+      <GuideHeader guide={guide} generation={gen?.name} system={sys?.name} />
+      <section className="flex-1 bg-vw-surface py-5 sm:py-8 print:bg-white">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6">
+          <GuideReader
+            key={progressKey}
+            progressKey={progressKey}
+            intro={intro}
+            steps={steps}
+            tools={[...new Set([...tools, ...(guide.tools ?? [])])]}
+            parts={guide.parts ?? []}
+          />
 
-      <section className="flex-1 bg-vw-surface py-12">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <article className="rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_10px_30px_rgba(55,42,28,0.05)] sm:p-8 lg:col-span-2">
-              <MarkdownContent content={guide.content} />
-            </article>
-            
-            <div className="lg:col-span-1">
-              <aside className="sticky top-4 rounded-xl border border-vw-line bg-vw-cream p-6 shadow-[0_8px_24px_rgba(55,42,28,0.05)]">
-                <h2 className="mb-4 text-xl font-bold text-vw-blue">Guide Info</h2>
-                
-                <div className="space-y-4">
-                  <div>
-                    <span className="text-xs font-semibold uppercase tracking-[0.1em] text-vw-muted">Difficulty</span>
-                    <p className={`inline-flex ml-2 badge ${getDifficultyColor(guide.difficulty)}`}>
-                      {guide.difficulty.charAt(0).toUpperCase() + guide.difficulty.slice(1)}
-                    </p>
-                  </div>
-                  
-                  <div>
-                    <span className="text-xs font-semibold uppercase tracking-[0.1em] text-vw-muted">Time Estimate</span>
-                    <p className="font-medium">{guide.timeEstimate || '2-4 hours'}</p>
-                  </div>
-                  
-                  <div>
-                    <span className="text-xs font-semibold uppercase tracking-[0.1em] text-vw-muted">Author</span>
-                    <p className="font-medium">
-                      {guide.authorId ? (
-                        <Link href={`/users/${encodeURIComponent(guide.author)}`} className="text-vw-blue hover:underline">
-                          {guide.author}
-                        </Link>
-                      ) : (
-                        guide.author
-                      )}
-                    </p>
-                  </div>
-                  
-                  {guide.tools && guide.tools.length > 0 && (
-                    <div>
-                      <span className="text-xs font-semibold uppercase tracking-[0.1em] text-vw-muted">Tools Needed</span>
-                      <ul className="mt-2 space-y-1 border-l-2 border-vw-gold/40 pl-3">
-                        {guide.tools.map((tool: string, i: number) => (
-                          <li key={i} className="text-sm">• {tool}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  
-                  {guide.parts && guide.parts.length > 0 && (
-                    <div>
-                      <span className="text-xs font-semibold uppercase tracking-[0.1em] text-vw-muted">Parts</span>
-                      <ul className="mt-2 space-y-1 border-l-2 border-vw-gold/40 pl-3">
-                        {guide.parts.map((part: string, i: number) => (
-                          <li key={i} className="text-sm">• {part}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              </aside>
-            </div>
-          </div>
-
-          <aside className="mt-10 rounded-xl border border-vw-line bg-vw-paper p-6" aria-labelledby="related-resources-title">
+          <aside className="mt-8 print:hidden rounded-xl border border-vw-line bg-vw-paper p-6" aria-labelledby="related-resources-title">
             <h2 id="related-resources-title" className="text-2xl font-bold text-vw-blue">Related {gen?.name || 'Volkswagen'} resources</h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {gen && (
@@ -251,7 +161,7 @@ export default async function GuidePage({
             </div>
           </aside>
 
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="print:hidden">
             <CommentsSection guideId={guide.id} />
           </div>
         </div>

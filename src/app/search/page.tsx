@@ -1,278 +1,234 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { generations } from '@/data/generations';
-import { VehicleProfile } from '@/types';
-import UiIcon, { IconName } from '@/components/UiIcon';
+import UiIcon from '@/components/UiIcon';
+import ResourceSearch from '@/components/ResourceSearch';
 import { useLanguage } from '@/components/LanguageProvider';
+import { useSelectedVehicle } from '@/components/SelectedVehicleProvider';
+import { localizedPath } from '@/lib/localization';
+import { parseResourceQuery, systemName, systemNames, type SearchResult } from '@/lib/resourceSearch';
 
-const systemsList = [
-  { id: 'engine', name: 'Engine' },
-  { id: 'suspension', name: 'Suspension' },
-  { id: 'brakes', name: 'Brakes' },
-  { id: 'electrical', name: 'Electrical' },
-  { id: 'transmission', name: 'Transmission' },
-  { id: 'body', name: 'Body & Interior' },
-  { id: 'cooling', name: 'Cooling System' },
-];
+function generationName(id: string) {
+  return generations.find((gen) => gen.id === id)?.name || id;
+}
 
-interface SearchResult {
-  type: 'generation' | 'pdf' | 'guide';
-  id: string;
-  title: string;
-  description: string;
-  generation: string;
-  system?: string;
-  model?: string;
-  url: string;
-  matchContext?: string;
-  matchSource?: 'title' | 'description' | 'metadata' | 'content' | 'pdf-text';
-  score: number;
+function highlight(text: string, terms: string[]) {
+  // Only normalized alphanumeric terms from parseResourceQuery reach the pattern.
+  if (!terms.length) return text;
+  const pattern = new RegExp('(' + terms.join('|') + ')', 'gi');
+  return text.split(pattern).map((part, i) => i % 2
+    ? <mark key={i} className="rounded-sm bg-vw-gold/20 text-inherit">{part}</mark>
+    : part);
+}
+
+const labels = {
+  en: { all: 'All', pdf: 'Manuals', guide: 'Guides', generation: 'Specs' },
+  'es-MX': { all: 'Todo', pdf: 'Manuales', guide: 'Guías', generation: 'Datos' },
+};
+
+function BrowseLinks() {
+  const { locale } = useLanguage();
+  const es = locale === 'es-MX';
+  const links = [
+    { href: '/library', name: es ? 'Manuales PDF' : 'PDF manuals', icon: 'pdf' },
+    { href: '/guides', name: es ? 'Guías de reparación' : 'DIY guides', icon: 'guide' },
+    { href: '/#generations', name: es ? 'Generaciones' : 'Generations', icon: 'vehicle' },
+  ] as const;
+  return (
+    <div className="space-y-7">
+      <div className="grid gap-3 sm:grid-cols-3">
+        {links.map(({ href, name, icon }) => (
+          <Link key={href} href={href === '/#generations' ? localizedPath('/', locale) + '#generations' : localizedPath(href, locale)}
+            className="group flex items-center gap-3 rounded-xl border border-vw-line bg-vw-paper p-4 font-bold text-vw-blue hover:border-vw-gold">
+            <UiIcon name={icon} className="size-6" />{name}
+            <span className="ml-auto text-vw-link-blue group-hover:translate-x-0.5" aria-hidden="true">→</span>
+          </Link>
+        ))}
+      </div>
+      <div>
+        <h2 className="mb-3 text-xl font-semibold text-vw-blue">{es ? 'Explora por sistema' : 'Browse by system'}</h2>
+        <div className="flex flex-wrap gap-2">
+          {Object.keys(systemNames).map((id) => (
+            <Link key={id} href={localizedPath('/systems/' + id, locale)}
+              className="rounded-full border border-vw-line bg-vw-paper px-4 py-2.5 text-sm font-medium text-vw-blue hover:border-vw-gold">
+              {systemName(id, locale)}
+            </Link>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface SearchResponse {
+  results: SearchResult[];
+  total?: number;
+}
+
+function Results({ request, query, reset }: { request: string; query: string; reset: string }) {
+  const { locale } = useLanguage();
+  const es = locale === 'es-MX';
+  const [response, setResponse] = useState<SearchResponse>();
+  const [failure, setFailure] = useState<number>();
+  const [attempt, setAttempt] = useState(0);
+  const { generation, terms } = parseResourceQuery(query);
+  const highlights = generation ? [generation, ...terms] : terms;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const res = await fetch('/api/search?' + request, { signal: controller.signal });
+        if (!res.ok) {
+          setFailure(res.status);
+          return;
+        }
+        const data = await res.json();
+        if (!Array.isArray(data.results)) throw new Error('Invalid search response');
+        if (!controller.signal.aborted) setResponse(data);
+      } catch {
+        if (!controller.signal.aborted) setFailure(500);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [request, attempt]);
+
+  if (failure) {
+    return (
+      <div role="alert" className="rounded-xl border border-vw-line bg-vw-paper p-5 text-vw-blue">
+        <h2 className="text-2xl font-bold">{es ? 'No se pudo completar la búsqueda' : 'Search is temporarily unavailable'}</h2>
+        <p className="mt-2">{failure === 429
+          ? (es ? 'Espera un minuto antes de volver a intentarlo.' : 'Please wait a minute before searching again.')
+          : (es ? 'Inténtalo de nuevo o consulta nuestras guías.' : 'Try again or browse the repair guides.')}</p>
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <button className="btn-primary" onClick={() => { setFailure(undefined); setAttempt(attempt + 1); }}>
+            {es ? 'Reintentar' : 'Try again'}
+          </button>
+          <Link href={localizedPath('/guides', locale)} className="font-semibold text-vw-link-blue hover:underline">{es ? 'Ver guías' : 'Browse guides'} →</Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!response) return <p role="status" className="text-vw-muted">{es ? 'Buscando…' : 'Searching…'}</p>;
+  const { results, total = results.length } = response;
+  if (!results.length) return (
+    <div className="space-y-6">
+      <div role="status">
+        <h2 className="text-2xl font-bold text-vw-blue">{es ? 'Sin coincidencias' : 'No matches found'}</h2>
+        <p className="mt-1 text-vw-muted">{es ? 'Prueba con menos palabras o explora por sistema.' : 'Try fewer words or browse by system.'}</p>
+        {reset && <Link className="mt-3 inline-block font-semibold text-vw-link-blue underline" href={reset}>{es ? 'Quitar filtros' : 'Clear filters'}</Link>}
+      </div>
+      <BrowseLinks />
+    </div>
+  );
+  return (
+    <>
+      <p className="mb-3 text-sm text-vw-muted" role="status">
+        {total > results.length && (es ? 'Primeros ' + results.length + ' de ' : 'Top ' + results.length + ' of ')}
+        {total} {es ? (total === 1 ? 'resultado' : 'resultados') : (total === 1 ? 'result' : 'results')}
+      </p>
+      <ul className="divide-y divide-vw-line overflow-hidden rounded-xl border border-vw-line bg-vw-paper">
+        {results.map((result) => (
+          <li key={result.type + '-' + result.id}>
+            <Link href={result.url} prefetch={false} className="group flex items-start gap-3 px-4 py-4 transition-colors hover:bg-vw-cream focus-visible:-outline-offset-4 sm:gap-4 sm:p-5">
+              <span className="hidden size-11 shrink-0 items-center justify-center rounded-lg bg-vw-blue/5 text-vw-blue sm:flex">
+                <UiIcon name={result.type} className="size-6" />
+              </span>
+              <div className="min-w-0 flex-1 wrap-anywhere">
+                <p className="mb-1 text-xs font-semibold text-vw-blue-light">
+                  {[
+                    result.type === 'pdf' ? 'PDF' : result.type === 'guide' ? (es ? 'Guía' : 'DIY guide') : (es ? 'Datos técnicos' : 'Specs'),
+                    generationName(result.generation),
+                    result.model,
+                    result.system && systemName(result.system, locale),
+                  ].filter(Boolean).join(' · ')}
+                </p>
+                <h2 className="text-xl font-bold leading-tight text-vw-blue group-hover:text-vw-link-blue sm:text-2xl">{highlight(result.title, highlights)}</h2>
+                <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-vw-muted sm:text-base">{highlight(result.description, highlights)}</p>
+              </div>
+              <span className="self-center text-xl text-vw-link-blue group-hover:translate-x-0.5" aria-hidden="true">→</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function SearchContent() {
+  const { locale } = useLanguage();
+  const { vehicle } = useSelectedVehicle();
+  const es = locale === 'es-MX';
+  const params = useSearchParams();
+  const path = localizedPath('/search', locale);
+  const query = params.get('q')?.trim().slice(0, 200) || '';
+  const { generation, system, remaining } = parseResourceQuery(query);
+  const type = params.get('type') || '';
+  const gen = params.get('gen') || '';
+  const url = (q: string, filter = type, selected = gen) => {
+    if (!q) return path;
+    const queryParams = new URLSearchParams({ q });
+    if (filter) queryParams.set('type', filter);
+    if (selected) queryParams.set('gen', selected);
+    return path + '?' + queryParams;
+  };
+  const request = new URLSearchParams({ q: query, locale, type, gen }).toString();
+  const filterClass = 'inline-flex min-h-10 items-center justify-center rounded-full border border-vw-line bg-vw-paper px-3 text-sm font-semibold text-vw-blue hover:border-vw-gold';
+  return (
+    <>
+      <section className="bg-vw-dark px-4 py-6 sm:py-9">
+        <div className="mx-auto max-w-4xl">
+          <h1 className="mb-4 text-3xl font-bold text-white sm:text-4xl">{es ? 'Buscar en VW Repo' : 'Search VW Repo'}</h1>
+          <ResourceSearch key={query} initialQuery={query} />
+        </div>
+      </section>
+      <section className="mx-auto w-full max-w-[58rem] px-4 py-5 sm:py-7">
+        {!query ? <BrowseLinks /> : (
+          <>
+            <nav aria-label={es ? 'Filtrar resultados' : 'Filter results'} className="mb-5 flex flex-wrap items-center gap-2">
+              {Object.entries(labels[locale]).map(([key, name]) => {
+                const value = key === 'all' ? '' : key;
+                return (
+                  <Link key={key} href={url(query, value)} scroll={false} aria-current={type === value ? 'page' : undefined}
+                    className={filterClass + ' aria-[current=page]:border-vw-blue aria-[current=page]:bg-vw-blue aria-[current=page]:text-white'}>
+                    {name}
+                  </Link>
+                );
+              })}
+              <Link href={path} className="ml-auto py-2 text-sm font-semibold text-vw-link-blue hover:underline">{es ? 'Limpiar' : 'Clear'}</Link>
+            </nav>
+            {(generation || system || gen || vehicle) && (
+              <div className="mb-4 flex flex-wrap gap-2">
+                {(generation || gen) && (
+                  <Link href={url(remaining, type, '')} aria-label={(es ? 'Quitar ' : 'Remove ') + generationName(gen || generation)} className={filterClass + ' gap-2 bg-vw-steel'}>
+                    {generationName(gen || generation)} <span aria-hidden="true">×</span>
+                  </Link>
+                )}
+                {system && (
+                  <Link href={url(generation)} aria-label={(es ? 'Quitar ' : 'Remove ') + systemName(system, locale)} className={filterClass + ' gap-2 bg-vw-steel'}>
+                    {systemName(system, locale)} <span aria-hidden="true">×</span>
+                  </Link>
+                )}
+                {vehicle && !generation && !gen && (
+                  <Link href={url(query, type, vehicle.generation)} className={filterClass + ' gap-2'}>
+                    <UiIcon name="vehicle" />{es ? 'Solo ' : 'Only '}{generationName(vehicle.generation)}
+                  </Link>
+                )}
+              </div>
+            )}
+            <Results key={request} request={request} query={query} reset={type || gen ? url(query, '', '') : ''} />
+          </>
+        )}
+      </section>
+    </>
+  );
 }
 
 export default function SearchPage() {
-  const { locale } = useLanguage();
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<SearchResult[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const [vehicle, setVehicle] = useState<VehicleProfile | null>(null);
-  const [myCarOnly, setMyCarOnly] = useState(false);
-
-  const runSearch = useCallback(async (searchQuery: string) => {
-    const trimmedQuery = searchQuery.trim();
-    if (!trimmedQuery) return;
-
-    setQuery(trimmedQuery);
-    setLoading(true);
-    setSearched(true);
-
-    try {
-      const response = await fetch(`/api/search?q=${encodeURIComponent(trimmedQuery)}&locale=${encodeURIComponent(locale)}`);
-      const data = await response.json();
-      setResults(data.results || []);
-    } catch (error) {
-      console.error('Search error:', error);
-      setResults([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [locale]);
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const res = await fetch('/api/user/vehicle');
-        const data = await res.json();
-        if (data.vehicle) {
-          setVehicle(data.vehicle);
-        }
-      } catch {
-        // vehicle is optional
-      }
-    }
-    load();
-  }, []);
-
-  useEffect(() => {
-    const initialQuery = new URLSearchParams(window.location.search).get('q');
-    if (initialQuery) {
-      const timer = window.setTimeout(() => {
-        void runSearch(initialQuery);
-      }, 0);
-      return () => window.clearTimeout(timer);
-    }
-  }, [runSearch]);
-
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    void runSearch(query);
-  };
-
-  const displayResults = myCarOnly && vehicle
-    ? results.filter(r => r.generation === vehicle.generation)
-    : results;
-
-  const getTypeIcon = (type: string): IconName => {
-    switch (type) {
-      case 'generation': return 'generation';
-      case 'pdf': return 'pdf';
-      case 'guide': return 'guide';
-      default: return 'pin';
-    }
-  };
-
-  const getGenerationName = (id: string) => {
-    const gen = generations.find(g => g.id === id);
-    return gen?.name || id;
-  };
-
-  const getSystemName = (id?: string) => {
-    if (!id) return '';
-    const sys = systemsList.find(s => s.id === id);
-    return sys?.name || id;
-  };
-
-  return (
-    <div className="flex flex-col">
-      <section className="border-b border-white/10 bg-vw-dark py-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-vw-gold-light">The workshop index</p>
-          <h1 className="mb-4 text-4xl font-bold text-white md:text-5xl">Search VW Repo</h1>
-          <p className="mb-8 text-xl text-white/70">
-            Search across generations, PDFs, and DIY guides.
-          </p>
-          <form onSubmit={handleSearch} className="flex flex-col gap-3 rounded-2xl border border-white/20 bg-vw-paper p-2 shadow-2xl ring-4 ring-vw-gold/25 sm:flex-row">
-            <div className="relative flex-1">
-              <svg
-                className="absolute left-5 top-1/2 h-6 w-6 -translate-y-1/2 text-vw-blue"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                aria-hidden="true"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35m1.1-5.4a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z" />
-              </svg>
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search manuals, guides, systems, models..."
-                className="w-full rounded-xl border-2 border-vw-line bg-vw-paper py-4 pl-14 pr-5 text-lg font-medium text-vw-dark placeholder:text-vw-muted focus:border-vw-gold focus:outline-none focus:ring-4 focus:ring-vw-gold/20"
-              />
-            </div>
-            <button
-              type="submit"
-              className="rounded-lg bg-vw-gold px-8 py-4 text-lg font-bold text-vw-blue shadow-md transition-colors hover:bg-vw-gold-light disabled:opacity-60"
-              disabled={loading}
-            >
-              {loading ? 'Searching...' : 'Search'}
-            </button>
-          </form>
-        </div>
-      </section>
-
-      {searched && !loading && (
-        <section className="bg-vw-surface py-12">
-          <div className="max-w-7xl mx-auto px-4">
-            <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-              <div className="flex items-center gap-3">
-                <h2 className="text-2xl font-bold text-vw-blue">
-                  {displayResults.length} results for &ldquo;{query}&rdquo;
-                </h2>
-                {vehicle && (
-                  <button
-                    onClick={() => setMyCarOnly(!myCarOnly)}
-                    className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                      myCarOnly
-                        ? 'bg-vw-gold text-vw-blue'
-                        : 'border border-vw-line bg-vw-paper text-vw-muted hover:border-vw-gold'
-                    }`}
-                  >
-                    <UiIcon name="vehicle" className="mr-1.5 h-3.5 w-3.5" />
-                    My car only
-                  </button>
-                )}
-              </div>
-
-              <Link href="/search" className="text-vw-blue hover:underline">
-                Clear search
-              </Link>
-            </div>
-
-            {displayResults.length === 0 ? (
-              <div className="text-center py-12">
-                <p className="text-vw-muted text-lg">No results found</p>
-                <p className="text-vw-muted/75 text-sm mt-2">Try different keywords</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {displayResults.map((result, index) => (
-                  <Link
-                    key={`${result.type}-${result.id}-${index}`}
-                    href={result.url}
-                    className="block rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_10px_30px_rgba(70,52,35,0.06)] transition-all hover:-translate-y-0.5 hover:border-vw-gold hover:shadow-[0_16px_38px_rgba(70,52,35,0.12)]"
-                  >
-                    <div className="flex items-start gap-4">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-vw-blue/10 bg-vw-blue/5 text-vw-blue">
-                        <UiIcon name={getTypeIcon(result.type)} className="h-5 w-5" />
-                      </span>
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-xs uppercase tracking-wider text-vw-muted">{result.type}</span>
-                          <span className="badge badge-blue">{getGenerationName(result.generation)}</span>
-                          {result.system && (
-                            <span className="badge badge-gold">{getSystemName(result.system)}</span>
-                          )}
-                          {result.model && (
-                            <span className="badge badge-gray">{result.model}</span>
-                          )}
-                          {result.matchSource === 'pdf-text' && (
-                            <span className="badge bg-vw-cream text-vw-muted">PDF text</span>
-                          )}
-                        </div>
-                        <h3 className="text-xl font-bold text-vw-blue mb-1">{result.title}</h3>
-                        <p className="line-clamp-2 text-vw-muted">{result.description}</p>
-                      </div>
-                      <svg className="h-6 w-6 text-vw-gold" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                      </svg>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
-      {!searched && (
-        <section className="bg-vw-surface py-12">
-          <div className="max-w-7xl mx-auto px-4">
-            <h2 className="text-2xl font-bold text-vw-blue mb-6">Quick Links</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_10px_30px_rgba(70,52,35,0.06)]">
-                <h3 className="font-bold text-vw-blue mb-3">Browse by Generation</h3>
-                <div className="space-y-2">
-                  {generations.slice(0, 6).map(gen => (
-                    <Link
-                      key={gen.id}
-                      href={`/generation/${gen.slug}`}
-                      className="block text-vw-muted hover:text-vw-link-blue"
-                    >
-                      {gen.name}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-              <div className="rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_10px_30px_rgba(70,52,35,0.06)]">
-                <h3 className="font-bold text-vw-blue mb-3">Browse by System</h3>
-                <div className="space-y-2">
-                  {systemsList.map(sys => (
-                    <Link
-                      key={sys.id}
-                      href={`/systems/${sys.id}`}
-                      className="block text-vw-muted hover:text-vw-link-blue"
-                    >
-                      {sys.name}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-              <div className="rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_10px_30px_rgba(70,52,35,0.06)]">
-                <h3 className="font-bold text-vw-blue mb-3">Popular Categories</h3>
-                <div className="space-y-2">
-                  <Link href="/library" className="block text-vw-muted hover:text-vw-link-blue">PDF Library</Link>
-                  <Link href="/guides" className="block text-vw-muted hover:text-vw-link-blue">DIY Guides</Link>
-                  <Link href="/generation/mk1" className="block text-vw-muted hover:text-vw-link-blue">Mk1 Golf</Link>
-                  <Link href="/generation/mk4" className="block text-vw-muted hover:text-vw-link-blue">Mk4 GTI</Link>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-    </div>
-  );
+  return <Suspense><SearchContent /></Suspense>;
 }

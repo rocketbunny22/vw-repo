@@ -75,18 +75,18 @@ export default async function SpanishSystemPage({
   return (
     <div className="flex flex-col">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }} />
-      <section className="border-b border-vw-gold/35 bg-[linear-gradient(135deg,var(--vw-dark),var(--vw-blue))] py-16">
+      <section className="border-b border-vw-gold/35 bg-[linear-gradient(135deg,var(--vw-dark),var(--vw-blue))] py-6 sm:py-9">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2 text-sm text-gray-300 mb-2">
-            <Link href="/es-mx" className="hover:text-vw-gold">Inicio</Link>
+            <Link href="/es-mx" className="hover:text-vw-gold-light">Inicio</Link>
             {selectedGeneration && (
               <>
                 <span>/</span>
-                <Link href={toSpanishPath(`/generation/${selectedGeneration.slug}`)} className="hover:text-vw-gold">{selectedGeneration.name}</Link>
+                <Link href={toSpanishPath(`/generation/${selectedGeneration.slug}`)} className="hover:text-vw-gold-light">{selectedGeneration.name}</Link>
               </>
             )}
             <span>/</span>
-            <span className="text-vw-gold">{name}</span>
+            <span className="text-vw-gold-light">{name}</span>
           </div>
           <h1 className="text-4xl font-bold text-white mb-2">
             {selectedGeneration ? `${name} del Volkswagen ${selectedGeneration.name}` : `${name} Volkswagen`}
@@ -100,7 +100,7 @@ export default async function SpanishSystemPage({
       </section>
 
       {selectedGeneration && systemInfo?.specs && (
-        <section className="border-b border-vw-line bg-vw-paper py-12">
+        <section className="border-b border-vw-line bg-vw-paper py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4">
             <h2 className="text-2xl font-bold text-vw-blue mb-6">Especificaciones</h2>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -116,7 +116,7 @@ export default async function SpanishSystemPage({
       )}
 
       {selectedGeneration && systemInfo?.commonIssues && systemInfo.commonIssues.length > 0 && (
-        <section className="border-b border-vw-line bg-vw-cream py-12">
+        <section className="border-b border-vw-line bg-vw-cream py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4">
             <h2 className="mb-4 text-2xl font-bold text-vw-red">Problemas comunes</h2>
             <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -132,13 +132,13 @@ export default async function SpanishSystemPage({
       )}
 
       {selectedGeneration && systemInfo?.maintenanceTips && systemInfo.maintenanceTips.length > 0 && (
-        <section className="border-b border-vw-line bg-vw-surface py-12">
+        <section className="border-b border-vw-line bg-vw-surface py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4">
             <h2 className="mb-4 text-2xl font-bold text-vw-blue">Consejos de mantenimiento</h2>
             <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {systemInfo.maintenanceTips.map((tip: string, index: number) => (
                 <li key={index} className="flex items-start gap-3 rounded-lg border border-vw-line bg-vw-paper p-4">
-                  <span className="mt-1 font-bold text-vw-gold">✓</span>
+                  <span className="mt-1 font-bold text-vw-gold-light">✓</span>
                   <span className="text-vw-dark">{tip}</span>
                 </li>
               ))}
@@ -148,7 +148,7 @@ export default async function SpanishSystemPage({
       )}
 
       {selectedGeneration && relatedPdfs.length > 0 && (
-        <section className="bg-vw-cream py-12">
+        <section className="bg-vw-cream py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-bold text-vw-blue">PDFs relacionados</h2>
@@ -166,7 +166,7 @@ export default async function SpanishSystemPage({
       )}
 
       {selectedGeneration && (
-        <section className="border-t border-vw-line bg-vw-paper py-12">
+        <section className="border-t border-vw-line bg-vw-paper py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-bold text-vw-blue">Guías de bricolaje</h2>
@@ -185,7 +185,7 @@ export default async function SpanishSystemPage({
       )}
 
       {selectedGeneration && relatedPdfs.length === 0 && (
-        <section className="border-t border-vw-line bg-vw-paper py-12">
+        <section className="border-t border-vw-line bg-vw-paper py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4">
             <p className="mb-4 text-vw-muted">
               {pdfResult.unavailable
@@ -205,7 +205,7 @@ export default async function SpanishSystemPage({
       )}
 
       {!selectedGeneration && (
-        <section className="bg-vw-surface py-12">
+        <section className="bg-vw-surface py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl font-bold text-vw-blue mb-6">
               {name} en todas las generaciones

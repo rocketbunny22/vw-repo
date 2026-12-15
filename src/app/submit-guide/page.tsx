@@ -158,34 +158,34 @@ export default function SubmitGuidePage() {
   if (loading) {
     return (
       <div className="flex flex-col">
-        <header className="border-b border-vw-gold/25 bg-[linear-gradient(135deg,var(--vw-blue),var(--vw-dark))] py-12 sm:py-16">
+        <header className="border-b border-vw-gold/25 bg-[linear-gradient(135deg,var(--vw-blue),var(--vw-dark))] py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-vw-gold-light">Community knowledge</p>
-            <h1 className="text-4xl font-bold text-white sm:text-5xl">Submit DIY Guide</h1>
+            <h1 className="text-3xl font-bold text-white sm:text-4xl">Submit DIY Guide</h1>
           </div>
         </header>
-        <main className="flex-1 py-12 sm:py-16">
+        <div className="flex-1 py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <p className="rounded-xl border border-vw-line bg-vw-paper p-6 text-vw-muted shadow-sm" role="status">Checking authentication...</p>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="flex flex-col">
-      <header className="border-b border-vw-gold/25 bg-[linear-gradient(135deg,var(--vw-blue),var(--vw-dark))] py-12 sm:py-16">
+      <header className="border-b border-vw-gold/25 bg-[linear-gradient(135deg,var(--vw-blue),var(--vw-dark))] py-6 sm:py-9">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-vw-gold-light">Community knowledge</p>
-          <h1 className="mb-3 text-4xl font-bold text-white sm:text-5xl">Submit DIY Guide</h1>
+          <h1 className="mb-3 text-3xl font-bold text-white sm:text-4xl">Submit DIY Guide</h1>
           <p className="max-w-2xl text-lg leading-relaxed text-vw-steel">
             Share your knowledge with the VW community.
           </p>
         </div>
       </header>
 
-      <main className="flex-1 py-12 sm:py-16">
+      <div className="flex-1 py-6 sm:py-9">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
           <form onSubmit={handleSubmit} className="rounded-xl border border-vw-line bg-vw-paper p-5 shadow-[0_18px_45px_rgba(55,42,28,0.08)] sm:p-8">
             <aside className="mb-8 rounded-lg border border-vw-gold/35 bg-vw-gold/10 p-5">
@@ -428,7 +428,7 @@ Brake lines"
             </div>
           </form>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

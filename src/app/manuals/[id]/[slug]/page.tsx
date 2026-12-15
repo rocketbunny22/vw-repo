@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { getApprovedPdf } from '@/data/publicCatalog';
+import BookmarkButton from '@/components/BookmarkButton';
 import CatalogUnavailable from '@/components/CatalogUnavailable';
 import { generations } from '@/data/generations';
 import type { PdfDocument } from '@/types';
@@ -128,39 +129,37 @@ export default async function ManualPage({
   ]);
 
   return (
-    <main className="flex flex-col">
+    <div className="flex flex-col">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(documentJsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }} />
 
-      <section className="border-b border-white/10 bg-vw-dark py-14">
+      <header className="border-b border-vw-line bg-vw-cream py-6 sm:py-9">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-5 flex flex-wrap items-center gap-2 text-sm text-white/65">
-            <Link href="/" className="hover:text-vw-gold">Home</Link>
+          <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-2 text-sm text-vw-link-blue">
+            <Link href="/library" className="hover:underline">Manuals</Link>
             <span aria-hidden="true">/</span>
-            <Link href="/library" className="hover:text-vw-gold">PDF Library</Link>
+            <Link href={`/library?generation=${encodeURIComponent(pdf.generation)}`} className="hover:underline">{generation?.name || pdf.generation}</Link>
             <span aria-hidden="true">/</span>
-            <span className="text-vw-gold">{pdf.title}</span>
+            <span className="text-vw-muted">{system?.name || pdf.system}</span>
           </nav>
-          <div className="mb-4 flex flex-wrap gap-2">
-            <span className="badge badge-blue border border-white/30">{generation?.name || pdf.generation}</span>
-            {models.map((model) => <span key={model} className="badge badge-green">{model}</span>)}
-            <span className="badge badge-gold">{system?.name || pdf.system}</span>
+          <h1 className="max-w-3xl text-3xl font-bold text-vw-blue sm:text-4xl">{pdf.title}</h1>
+          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-vw-muted">
+            <span className="font-semibold text-vw-red">PDF</span> · {formatFileSize(pdf.fileSize)} · {pdf.downloads || 0} downloads
           </div>
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-vw-gold-light">Workshop document</p>
-          <h1 className="text-3xl font-bold text-white md:text-5xl">{manualTitle(pdf.title)}</h1>
-          <p className="mt-4 max-w-3xl text-lg leading-relaxed text-white/75">{description}</p>
+          <div className="mt-5 flex flex-wrap items-center gap-2 text-sm sm:text-base">
+            <a href={pdf.url} download className="btn-primary inline-flex min-h-11 items-center">Download PDF</a>
+            <a href={pdfViewUrl(pdf)} target="_blank" rel="noreferrer" className="btn-secondary inline-flex min-h-11 items-center">Preview</a>
+            <BookmarkButton itemId={pdf.id} itemType="pdf" />
+          </div>
         </div>
-      </section>
+      </header>
 
-      <section className="bg-vw-surface py-12">
-        <div className="mx-auto grid max-w-5xl gap-8 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:px-8">
-          <article className="rounded-2xl border border-vw-line bg-vw-paper p-6 shadow-[0_16px_45px_rgba(70,52,35,0.08)] sm:p-8">
-            <h2 className="text-2xl font-bold text-vw-blue">About this document</h2>
-            <p className="mt-4 leading-relaxed text-vw-muted">
-              {pdf.description || `This technical document was added to the VW Repo library for ${generation?.name || pdf.generation} Volkswagen vehicles and ${system?.name?.toLowerCase() || pdf.system} reference.`}
-            </p>
+      <section className="bg-vw-surface py-6 sm:py-9">
+        <div className="mx-auto grid max-w-5xl gap-6 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:px-8">
+          <article className="min-w-0 rounded-xl border border-vw-line bg-vw-paper p-5 sm:p-7">
+            {pdf.description && <p className="mb-6 leading-relaxed text-vw-dark">{pdf.description}</p>}
 
-            <h2 className="mt-8 text-2xl font-bold text-vw-blue">Vehicle applicability</h2>
+            <h2 className="text-2xl font-bold text-vw-blue">Vehicle applicability</h2>
             <dl className="mt-4 grid gap-4 sm:grid-cols-2">
               <div className="rounded-lg border border-vw-line/70 bg-vw-cream p-4">
                 <dt className="text-sm font-medium text-vw-muted">Volkswagen generation</dt>
@@ -192,13 +191,13 @@ export default async function ManualPage({
             </ul>
           </article>
 
-          <aside className="h-fit rounded-2xl border border-vw-line bg-vw-paper p-6 shadow-[0_16px_45px_rgba(70,52,35,0.08)] lg:sticky lg:top-6">
+          <aside className="h-fit min-w-0 rounded-xl border border-vw-line bg-vw-paper p-5 lg:sticky lg:top-24">
             <h2 className="text-xl font-bold text-vw-blue">Document details</h2>
             <dl className="mt-5 space-y-4 text-sm">
               <div><dt className="text-vw-muted">Format</dt><dd className="font-medium text-vw-dark">PDF</dd></div>
               <div><dt className="text-vw-muted">File size</dt><dd className="font-medium text-vw-dark">{formatFileSize(pdf.fileSize)}</dd></div>
               <div><dt className="text-vw-muted">Added</dt><dd className="font-medium text-vw-dark">{formatDate(pdf.uploadedAt)}</dd></div>
-              <div><dt className="text-vw-muted">Original filename</dt><dd className="break-words font-medium text-vw-dark">{pdf.originalName}</dd></div>
+              <div><dt className="text-vw-muted">Original filename</dt><dd className="[overflow-wrap:anywhere] font-medium text-vw-dark">{pdf.originalName}</dd></div>
               {pdf.uploadedBy && (
                 <div>
                   <dt className="text-vw-muted">Uploaded by</dt>
@@ -206,13 +205,9 @@ export default async function ManualPage({
                 </div>
               )}
             </dl>
-            <div className="mt-6 grid gap-3">
-              <a href={pdfViewUrl(pdf)} target="_blank" rel="noreferrer" className="btn-secondary text-center">Preview PDF</a>
-              <a href={pdf.url} download className="btn-primary text-center">Download PDF</a>
-            </div>
           </aside>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

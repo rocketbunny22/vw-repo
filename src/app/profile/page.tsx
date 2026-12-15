@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { VehicleProfile } from '@/types';
 import { generations } from '@/data/generations';
 import UiIcon from '@/components/UiIcon';
+import { useSelectedVehicle } from '@/components/SelectedVehicleProvider';
 import LanguageToggle from '@/components/LanguageToggle';
 import { useLanguage } from '@/components/LanguageProvider';
 import { localizedPath } from '@/lib/localization';
@@ -23,6 +24,7 @@ interface User {
 
 export default function ProfilePage() {
   const router = useRouter();
+  const { updateAccountVehicle } = useSelectedVehicle();
   const { locale } = useLanguage();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -172,6 +174,7 @@ export default function ProfilePage() {
       const data = await response.json();
       if (data.success) {
         setVehicle(data.vehicle);
+        updateAccountVehicle(data.vehicle);
         setVehiclePublic(data.vehiclePublic === true);
         setSavedVehiclePublic(data.vehiclePublic === true);
         setGarageMode(false);
@@ -192,6 +195,7 @@ export default function ProfilePage() {
       const data = await response.json();
       if (data.success) {
         setVehicle(null);
+        updateAccountVehicle(null);
         setVehiclePublic(false);
         setSavedVehiclePublic(false);
         setMessage({ type: 'success', text: 'Vehicle removed from garage' });
@@ -340,7 +344,7 @@ export default function ProfilePage() {
   if (loading) {
     return (
       <div className="flex flex-col">
-        <section className="border-b border-vw-blue-light/40 bg-vw-blue py-14">
+        <section className="border-b border-vw-blue-light/40 bg-vw-blue py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <p className="mb-2 text-xs font-bold uppercase tracking-[0.22em] text-vw-gold-light">Your workshop</p>
             <h1 className="text-4xl font-bold text-white">Profile</h1>
@@ -357,10 +361,10 @@ export default function ProfilePage() {
 
   return (
     <div className="flex flex-col">
-      <header className="border-b border-vw-blue-light/40 bg-vw-blue py-14">
+      <header className="border-b border-vw-blue-light/40 bg-vw-blue py-6 sm:py-9">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <p className="mb-2 text-xs font-bold uppercase tracking-[0.22em] text-vw-gold-light">Your workshop</p>
-          <h1 className="text-4xl font-bold text-white sm:text-5xl">Profile</h1>
+          <h1 className="text-3xl font-bold text-white sm:text-4xl">Profile</h1>
           <p className="mt-3 text-lg text-white/75">
             Keep your account, garage, and preferences in order.
           </p>

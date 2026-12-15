@@ -1,4 +1,5 @@
 type IconName =
+  | 'home' | 'search' | 'bookmark' | 'garage' | 'down' | 'right' | 'user' | 'menu' | 'close'
   | 'body'
   | 'brakes'
   | 'electrical'
@@ -19,6 +20,15 @@ interface UiIconProps {
 }
 
 const iconPaths: Record<IconName, string[]> = {
+  home: ['M3 10l9-7 9 7v10H15v-7H9v7H3z'],
+  search: ['M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6'],
+  bookmark: ['M6 3h12v18l-6-4-6 4z'],
+  garage: ['M2 21V8l10-5 10 5v13h-4V10H6v11H2zm5-7h10M7 18h10'],
+  down: ['M6 9l6 6 6-6'],
+  right: ['M4 12h16m-6-6 6 6-6 6'],
+  user: ['M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0'],
+  menu: ['M3 6h18M3 12h18M3 18h18'],
+  close: ['M5 5l14 14M19 5 5 19'],
   body: [
     'M5 16h14l-1.4-4.2A2 2 0 0015.7 10H8.3a2 2 0 00-1.9 1.8L5 16z',
     'M7 16v2m10-2v2M6 18h12',

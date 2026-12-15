@@ -68,13 +68,13 @@ export default function LoginPage() {
   if (resetSent) {
     return (
       <div className="flex flex-col">
-        <header className="border-b border-vw-gold/25 bg-[linear-gradient(135deg,var(--vw-blue),var(--vw-dark))] py-12 sm:py-16">
+        <header className="border-b border-vw-gold/25 bg-[linear-gradient(135deg,var(--vw-blue),var(--vw-dark))] py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-vw-gold-light">Account access</p>
             <h1 className="text-4xl font-bold text-white">Reset Password</h1>
           </div>
         </header>
-        <main className="flex-1 py-12 sm:py-16">
+        <div className="flex-1 py-6 sm:py-9">
           <div className="max-w-md mx-auto px-4 sm:px-6 lg:px-8">
             <div className="rounded-xl border border-vw-line bg-vw-paper p-8 text-center shadow-[0_18px_45px_rgba(55,42,28,0.08)]">
               <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-full border border-vw-gold/35 bg-vw-gold/10 text-xl text-vw-blue" aria-hidden="true">✓</div>
@@ -86,7 +86,7 @@ export default function LoginPage() {
               </Link>
             </div>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -94,13 +94,13 @@ export default function LoginPage() {
   if (showForgotPassword) {
     return (
       <div className="flex flex-col">
-        <header className="border-b border-vw-gold/25 bg-[linear-gradient(135deg,var(--vw-blue),var(--vw-dark))] py-12 sm:py-16">
+        <header className="border-b border-vw-gold/25 bg-[linear-gradient(135deg,var(--vw-blue),var(--vw-dark))] py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-vw-gold-light">Account access</p>
             <h1 className="text-4xl font-bold text-white">Reset Password</h1>
           </div>
         </header>
-        <main className="flex-1 py-12 sm:py-16">
+        <div className="flex-1 py-6 sm:py-9">
           <div className="max-w-md mx-auto px-4 sm:px-6 lg:px-8">
             <form onSubmit={handleForgotPassword} className="rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_18px_45px_rgba(55,42,28,0.08)] sm:p-8">
               {error && (
@@ -134,24 +134,24 @@ export default function LoginPage() {
               </p>
             </form>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="flex flex-col">
-      <header className="border-b border-vw-gold/25 bg-[linear-gradient(135deg,var(--vw-blue),var(--vw-dark))] py-12 sm:py-16">
+      <header className="border-b border-vw-gold/25 bg-[linear-gradient(135deg,var(--vw-blue),var(--vw-dark))] py-6 sm:py-9">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-vw-gold-light">Your garage</p>
-          <h1 className="mb-3 text-4xl font-bold text-white sm:text-5xl">Sign In</h1>
+          <h1 className="mb-3 text-3xl font-bold text-white sm:text-4xl">Sign In</h1>
           <p className="max-w-xl text-lg leading-relaxed text-vw-steel">
             Welcome back to VW Repo.
           </p>
         </div>
       </header>
 
-      <main className="flex-1 py-12 sm:py-16">
+      <div className="flex-1 py-6 sm:py-9">
         <div className="max-w-md mx-auto px-4 sm:px-6 lg:px-8">
           <form onSubmit={handleSubmit} className="rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_18px_45px_rgba(55,42,28,0.08)] sm:p-8">
             {error && (
@@ -209,7 +209,7 @@ export default function LoginPage() {
             </p>
           </form>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

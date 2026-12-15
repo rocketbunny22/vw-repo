@@ -168,18 +168,18 @@ export default async function SystemsPage({
         dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
       />
       {/* Header */}
-      <section className="border-b border-vw-gold/35 bg-[linear-gradient(135deg,var(--vw-dark),var(--vw-blue))] py-16">
+      <section className="border-b border-vw-gold/35 bg-[linear-gradient(135deg,var(--vw-dark),var(--vw-blue))] py-6 sm:py-9">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2 text-sm text-gray-300 mb-2">
-            <Link href="/" className="hover:text-vw-gold">Home</Link>
+            <Link href="/" className="hover:text-vw-gold-light">Home</Link>
             {selectedGen && (
               <>
                 <span>/</span>
-                <Link href={`/generation/${selectedGen.slug}`} className="hover:text-vw-gold">{selectedGen.name}</Link>
+                <Link href={`/generation/${selectedGen.slug}`} className="hover:text-vw-gold-light">{selectedGen.name}</Link>
               </>
             )}
             <span>/</span>
-            <span className="text-vw-gold">{systemInfo.name}</span>
+            <span className="text-vw-gold-light">{systemInfo.name}</span>
           </div>
           <h1 className="text-4xl font-bold text-white mb-2">
             {selectedGen ? `${selectedGen.name} - ` : ''}{systemInfo.name}
@@ -190,7 +190,7 @@ export default async function SystemsPage({
 
       {/* System Details */}
       {selectedGen && systemInfo.specs && (
-        <section className="border-b border-vw-line bg-vw-paper py-12">
+        <section className="border-b border-vw-line bg-vw-paper py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4">
             <h2 className="text-2xl font-bold text-vw-blue mb-6">Specifications</h2>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -207,7 +207,7 @@ export default async function SystemsPage({
 
       {/* Common Issues */}
       {selectedGen && systemInfo.commonIssues && systemInfo.commonIssues.length > 0 && (
-        <section className="border-b border-vw-line bg-vw-cream py-12">
+        <section className="border-b border-vw-line bg-vw-cream py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4">
             <h2 className="mb-4 text-2xl font-bold text-vw-red">Common Issues</h2>
             <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -224,13 +224,13 @@ export default async function SystemsPage({
 
       {/* Maintenance Tips */}
       {selectedGen && systemInfo.maintenanceTips && systemInfo.maintenanceTips.length > 0 && (
-        <section className="border-b border-vw-line bg-vw-surface py-12">
+        <section className="border-b border-vw-line bg-vw-surface py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4">
             <h2 className="mb-4 text-2xl font-bold text-vw-blue">Maintenance Tips</h2>
             <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {systemInfo.maintenanceTips.map((tip: string, index: number) => (
                 <li key={index} className="flex items-start gap-3 rounded-lg border border-vw-line bg-vw-paper p-4">
-                  <span className="mt-1 font-bold text-vw-gold">✓</span>
+                  <span className="mt-1 font-bold text-vw-gold-light">✓</span>
                   <span className="text-vw-dark">{tip}</span>
                 </li>
               ))}
@@ -241,7 +241,7 @@ export default async function SystemsPage({
 
       {/* Related PDFs */}
       {selectedGen && relatedPdfs.length > 0 && (
-        <section className="bg-vw-cream py-12">
+        <section className="bg-vw-cream py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-bold text-vw-blue">Related PDFs</h2>
@@ -260,7 +260,7 @@ export default async function SystemsPage({
 
       {/* Related DIY Guides */}
       {selectedGen && (
-        <section className="border-t border-vw-line bg-vw-paper py-12">
+        <section className="border-t border-vw-line bg-vw-paper py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-bold text-vw-blue">DIY Guides</h2>
@@ -297,7 +297,7 @@ export default async function SystemsPage({
 
       {/* No resources message */}
       {selectedGen && (pdfsUnavailable || relatedPdfs.length === 0) && (
-        <section className="border-t border-vw-line bg-vw-paper py-12">
+        <section className="border-t border-vw-line bg-vw-paper py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4">
             <p className="mb-4 text-vw-muted">
               {pdfsUnavailable
@@ -318,7 +318,7 @@ export default async function SystemsPage({
 
       {/* Other Generations with this system */}
       {!selectedGen && (
-        <section className="bg-vw-surface py-12">
+        <section className="bg-vw-surface py-6 sm:py-9">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl font-bold text-vw-blue mb-6">
               {systemInfo.name} across all generations

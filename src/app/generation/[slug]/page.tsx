@@ -1,3 +1,4 @@
+import { SystemArt } from '@/components/SystemArt';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { diyGuides } from '@/data/diyGuides';
@@ -100,21 +101,21 @@ export default async function GenerationPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }}
       />
-      <section className="border-b border-vw-gold/35 bg-[linear-gradient(135deg,var(--vw-dark),var(--vw-blue))] py-16">
+      <section className="border-b border-vw-gold/35 bg-[linear-gradient(135deg,var(--vw-dark),var(--vw-blue))] py-6 sm:py-9">
         <div className="max-w-7xl mx-auto px-4">
           <div className="flex gap-2 text-sm text-gray-300 mb-2">
-            <Link href="/" className="hover:text-vw-gold">Home</Link>
+            <Link href="/" className="hover:text-vw-gold-light">Home</Link>
             <span>/</span>
-            <span className="text-vw-gold">{generation.name}</span>
+            <span className="text-vw-gold-light">{generation.name}</span>
           </div>
           <h1 className="text-4xl font-bold text-white mb-2">{generation.name}</h1>
           <p className="text-xl text-vw-steel">{generation.years}</p>
         </div>
       </section>
 
-      <section className="border-b border-vw-line bg-vw-paper py-8">
+      <section className="border-b border-vw-line bg-vw-paper py-4">
         <div className="max-w-7xl mx-auto px-4">
-          <div className="grid grid-cols-2 gap-4 text-center md:grid-cols-3 md:divide-x md:divide-vw-line">
+          <div className="grid grid-cols-3 gap-2 text-center md:divide-x md:divide-vw-line">
             <div><div className="text-2xl font-bold text-vw-blue">{generation.systems.length}</div><div className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-vw-muted">Systems</div></div>
             <div><div className="text-2xl font-bold text-vw-blue">{generation.models.length}</div><div className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-vw-muted">Models</div></div>
             <div><div className="text-2xl font-bold text-vw-blue">{relatedPdfs.length}</div><div className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-vw-muted">PDFs</div></div>
@@ -122,7 +123,7 @@ export default async function GenerationPage({
         </div>
       </section>
 
-      <section className="border-b border-vw-line bg-vw-cream px-4 py-10">
+      <section className="border-b border-vw-line bg-vw-cream px-4 py-5">
         <div className="mx-auto max-w-7xl">
           <div className="max-w-4xl border-l-4 border-vw-gold pl-5">
             <h2 className="text-2xl font-bold text-vw-blue">
@@ -138,15 +139,15 @@ export default async function GenerationPage({
         </div>
       </section>
 
-      <section className="bg-vw-surface px-4 py-12">
+      <section className="bg-vw-surface px-4 py-6 sm:py-9">
         <div className="max-w-7xl mx-auto">
           <h2 className="mb-2 text-2xl font-bold text-vw-blue">{generation.name} repair systems</h2>
           <p className="mb-6 max-w-3xl text-vw-muted">Choose a system for generation-specific specifications, maintenance guidance, common problems, manuals, and repair resources.</p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {generation.systems.map((sys, i) => (
-              <Link key={sys.id} href={`/systems/${sys.slug}?gen=${generation.slug}`} className="group block rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_8px_22px_rgba(55,42,28,0.05)] transition-all hover:-translate-y-0.5 hover:border-vw-gold/60 hover:shadow-[0_14px_32px_rgba(55,42,28,0.09)]">
+            {generation.systems.map((sys) => (
+              <Link key={sys.id} href={`/systems/${sys.slug}?gen=${generation.slug}`} className="group block rounded-xl border border-vw-line bg-vw-paper p-4 shadow-[0_8px_22px_rgba(55,42,28,0.05)] transition-all hover:-translate-y-0.5 hover:border-vw-gold/60 hover:shadow-[0_14px_32px_rgba(55,42,28,0.09)]">
                 <div className="flex items-start gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-vw-gold/35 bg-vw-gold/10 text-vw-blue transition-colors group-hover:bg-vw-gold/20"><span className="font-bold">{i + 1}</span></div>
+                  <SystemArt slug={sys.slug} />
                   <div>
                     <h3 className="font-bold text-vw-dark">{generation.name} Volkswagen {sys.name}</h3>
                     <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-vw-muted">{sys.description}</p>
@@ -159,7 +160,7 @@ export default async function GenerationPage({
       </section>
 
       {relatedGuides.length > 0 && (
-        <section className="border-t border-vw-line bg-vw-paper px-4 py-12">
+        <section className="border-t border-vw-line bg-vw-paper px-4 py-6 sm:py-9">
           <div className="mx-auto max-w-7xl">
             <div className="mb-6 flex items-end justify-between gap-4">
               <div>
@@ -189,7 +190,7 @@ export default async function GenerationPage({
         </section>
       )}
 
-      <section className="border-t border-vw-line bg-vw-cream px-4 py-12">
+      <section className="border-t border-vw-line bg-vw-cream px-4 py-6 sm:py-9">
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center justify-between mb-6 gap-4">
             <div>
@@ -206,7 +207,7 @@ export default async function GenerationPage({
               The manual inventory is temporarily unavailable. The generation specifications and guides on this page remain available.
             </div>
           ) : relatedPdfs.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-vw-line bg-vw-paper p-6 text-vw-muted">
+            <div className="rounded-xl border border-dashed border-vw-line bg-vw-paper p-4 text-vw-muted">
               No PDFs have been uploaded for this generation yet.
             </div>
           ) : (
@@ -219,7 +220,7 @@ export default async function GenerationPage({
         </div>
       </section>
 
-      <section className="border-t border-vw-line bg-vw-paper px-4 py-12">
+      <section className="border-t border-vw-line bg-vw-paper px-4 py-6 sm:py-9">
         <div className="max-w-7xl mx-auto">
           <h2 className="text-2xl font-bold text-vw-blue mb-6">Models</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

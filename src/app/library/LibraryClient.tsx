@@ -1,320 +1,227 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { PublicPdfSummary, VehicleProfile } from '@/types';
+import { useSearchParams } from 'next/navigation';
 import { generations } from '@/data/generations';
-import BookmarkButton from '@/components/BookmarkButton';
-import UiIcon from '@/components/UiIcon';
+import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
-import { localizedPath, systemNamesEs } from '@/lib/localization';
-import { translateMexicanSpanish } from '@/lib/translations';
-import { pdfManualPath, pdfViewUrl } from '@/lib/pdfUrls';
+import { useSelectedVehicle } from '@/components/SelectedVehicleProvider';
+import UiIcon from '@/components/UiIcon';
+import { localizedPath } from '@/lib/localization';
+import { systemName, systemNames } from '@/lib/resourceSearch';
+import type { PublicPdfSummary } from '@/types';
+import { availableModels, findManuals, generationName } from './libraryCatalog';
+import LibraryManual from './LibraryManual';
 
-const systemsList = [
-  { id: 'engine', name: 'Engine' },
-  { id: 'suspension', name: 'Suspension' },
-  { id: 'brakes', name: 'Brakes' },
-  { id: 'electrical', name: 'Electrical' },
-  { id: 'transmission', name: 'Transmission' },
-  { id: 'body', name: 'Body & Interior' },
-  { id: 'cooling', name: 'Cooling System' },
-];
+const pageSize = 24;
+const selectStyle = 'min-h-11 min-w-0 w-full rounded-lg border border-vw-line bg-vw-paper px-2 text-sm text-vw-dark hover:border-vw-gold lg:w-40';
 
-export default function LibraryClient({
-  initialPdfs,
-  initialGeneration = 'all',
-  initialSystem = 'all',
-  initialModel = 'all',
-}: {
-  initialPdfs: PublicPdfSummary[];
-  initialGeneration?: string;
-  initialSystem?: string;
-  initialModel?: string;
-}) {
+export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfSummary[] }) {
   const { locale } = useLanguage();
-  const t = (value: string) => locale === 'es-MX' ? translateMexicanSpanish(value) : value;
-  const [selectedGeneration, setSelectedGeneration] = useState<string>(initialGeneration);
-  const [selectedModel, setSelectedModel] = useState<string>(initialModel);
-  const [selectedSystem, setSelectedSystem] = useState<string>(initialSystem);
-  const [viewingPdf, setViewingPdf] = useState<PublicPdfSummary | null>(null);
-  const [vehicle, setVehicle] = useState<VehicleProfile | null>(null);
-  const [bookmarkedPdfIds, setBookmarkedPdfIds] = useState<string[]>([]);
+  const es = locale === 'es-MX';
+  const { user } = useAuth();
+  const { vehicle } = useSelectedVehicle();
+  const [expanded, setExpanded] = useState(false);
+  const [bookmarks, setBookmarks] = useState<string[]>([]);
+  const search = useRef<HTMLInputElement>(null);
+  const start = useRef<HTMLDivElement>(null);
+  const params = useSearchParams();
+  const myVehicle = params.get('vehicle') === '1' && !!vehicle;
+  const generation = myVehicle ? vehicle.generation : generations.find((gen) => gen.id === params.get('generation'))?.id || '';
+  const models = availableModels(initialPdfs, generation);
+  const model = myVehicle ? vehicle.model : models.find((name) => name === params.get('model')) || '';
+  const system = Object.keys(systemNames).find((id) => id === params.get('system')) || '';
+  const query = params.get('q') || '';
+  const sort = params.get('sort') || 'newest';
+  const grid = params.get('view') === 'grid';
+  const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
+  const filtered = findManuals(initialPdfs, { generation, model, system, query, sort, myVehicle });
+  const visible = filtered.slice(0, page * pageSize);
+  const filters = [generation && generationName(generation), model, system && systemName(system, locale)].filter(Boolean);
 
   useEffect(() => {
-    async function loadVehicle() {
-      try {
-        const res = await fetch('/api/user/vehicle');
-        const data = await res.json();
-        if (data.vehicle) setVehicle(data.vehicle);
-      } catch { /* optional */ }
+    if (!user) return;
+    const controller = new AbortController();
+    fetch('/api/user/bookmarks', { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (Array.isArray(data?.bookmarks?.pdfIds)) setBookmarks(data.bookmarks.pdfIds);
+      })
+      .catch(() => { /* Bookmarks are optional for browsing. */ });
+    return () => controller.abort();
+  }, [user]);
+
+  // Keep the list position and filters in the URL for reload, sharing and Back.
+  function change(values: Record<string, string>, resetPage = true) {
+    const url = new URL(window.location.href);
+    for (const [name, value] of Object.entries(values)) {
+      if (value) url.searchParams.set(name, value);
+      else url.searchParams.delete(name);
     }
-    loadVehicle();
-  }, []);
-
-  useEffect(() => {
-    async function loadBookmarks() {
-      try {
-        const response = await fetch('/api/user/bookmarks');
-        if (!response.ok) return;
-        const data = await response.json();
-        if (Array.isArray(data.bookmarks?.pdfIds)) {
-          setBookmarkedPdfIds(data.bookmarks.pdfIds);
-        }
-      } catch {
-        // Bookmarks are optional for anonymous users.
-      }
+    if (resetPage) {
+      url.searchParams.delete('page');
+      if (start.current && start.current.getBoundingClientRect().top < 64) start.current.scrollIntoView();
     }
-
-    void loadBookmarks();
-  }, []);
-
-  function updatePdfBookmark(pdfId: string, bookmarked: boolean) {
-    setBookmarkedPdfIds((ids) => (
-      bookmarked ? [...new Set([...ids, pdfId])] : ids.filter((id) => id !== pdfId)
-    ));
+    window.history.replaceState(null, '', url);
   }
 
-  const currentModels = selectedGeneration !== 'all' 
-    ? generations.find(g => g.id === selectedGeneration)?.models || []
-    : [];
-
-  const filteredPdfs = initialPdfs.filter((pdf) => {
-    if (selectedGeneration !== 'all' && pdf.generation !== selectedGeneration) return false;
-    if (selectedModel !== 'all' && pdf.model !== selectedModel) return false;
-    if (selectedSystem !== 'all' && pdf.system !== selectedSystem) return false;
-    return true;
-  });
-
-  const getGenerationName = (id: string) => {
-    const gen = generations.find((g) => g.id === id);
-    return gen?.name || id;
-  };
-
-  const getSystemName = (id: string) => {
-    const sys = systemsList.find((s) => s.id === id);
-    return sys?.name || id;
-  };
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
-  };
-
-  const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleDateString(locale === 'es-MX' ? 'es-MX' : 'en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  };
+  function reset() {
+    if (search.current) search.current.value = '';
+    change({ generation: '', system: '', model: '', q: '', vehicle: '' });
+  }
 
   return (
-    <div className="flex flex-col">
-      <section className="border-b border-vw-gold/35 bg-[linear-gradient(135deg,var(--vw-dark),var(--vw-blue))] py-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h1 className="text-4xl font-bold text-white mb-4">{t('PDF Library')}</h1>
-          <p className="max-w-3xl text-xl leading-relaxed text-vw-steel">
-            {t('Download technical documents organized by generation and system.')}
-          </p>
+    <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+      <header className="flex flex-wrap items-center justify-between gap-3 pt-7 pb-3 sm:pt-10 sm:pb-5">
+        <h1 className="text-4xl font-bold text-vw-blue md:text-5xl">{es ? 'Manuales' : 'Manuals'}</h1>
+        <Link href={localizedPath('/upload', locale)} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-vw-link-blue hover:underline">
+          <span className="text-lg" aria-hidden="true">+</span> {es ? 'Subir PDF' : 'Upload PDF'}
+        </Link>
+      </header>
+
+      <div ref={start} />
+      <section aria-label={es ? 'Buscar y filtrar' : 'Search and filter'} className="sticky top-16 z-20 -mx-4 max-h-[60dvh] overflow-y-auto border-y border-vw-line bg-vw-cream px-4 py-3 sm:mx-0 sm:rounded-xl sm:border lg:flex lg:items-center lg:gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border border-vw-line bg-vw-paper px-3 text-vw-muted focus-within:border-vw-blue focus-within:ring-2 focus-within:ring-vw-gold">
+            <UiIcon name="search" className="size-5 shrink-0" />
+            <input
+              ref={search}
+              type="search"
+              aria-label={es ? 'Buscar manuales' : 'Search manuals'}
+              placeholder={es ? 'Buscar manuales' : 'Search manuals'}
+              maxLength={200}
+              defaultValue={query}
+              onChange={(event) => change({ q: event.target.value })}
+              className="w-full min-w-0 bg-transparent text-base text-vw-dark placeholder:text-vw-muted focus-visible:outline-none"
+            />
+          </label>
+          <button
+            type="button"
+            aria-controls="manual-filters"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+            className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg bg-vw-blue px-3 text-sm font-semibold text-white lg:hidden"
+          >
+            {es ? 'Filtros' : 'Filters'} {filters.length > 0 && `(${filters.length})`}
+            <UiIcon name="down" className={`size-4 ${expanded ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
+
+        <div id="manual-filters" className={`${expanded ? 'grid' : 'hidden'} mt-3 grid-cols-2 gap-2 lg:mt-0 lg:flex lg:items-center lg:gap-3`}>
+          {vehicle && (
+            <button
+              type="button"
+              aria-pressed={myVehicle}
+              onClick={() => change({ vehicle: myVehicle ? '' : '1', generation: '', model: '' })}
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-vw-line bg-vw-paper px-3 text-sm font-semibold text-vw-blue hover:border-vw-gold aria-pressed:border-vw-blue aria-pressed:bg-vw-blue aria-pressed:text-white"
+            >
+              <UiIcon name="vehicle" />{es ? 'Mi VW' : 'My VW'}
+            </button>
+          )}
+          <select
+            value={generation}
+            aria-label={es ? 'Generación' : 'Generation'}
+            onChange={(event) => {
+              const next = event.target.value;
+              change({ generation: next, vehicle: '', model: availableModels(initialPdfs, next).includes(model) ? model : '' });
+            }}
+            className={selectStyle}
+          >
+            <option value="">{es ? 'Generaciones' : 'All generations'}</option>
+            {generations.map((gen) => <option key={gen.id} value={gen.id}>{gen.name}</option>)}
+          </select>
+          <select
+            value={model}
+            aria-label={es ? 'Modelo' : 'Model'}
+            onChange={(event) => change({ model: event.target.value, vehicle: '', generation })}
+            className={selectStyle}
+          >
+            <option value="">{es ? 'Modelos' : 'All models'}</option>
+            {models.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+          <select value={system} aria-label={es ? 'Sistema' : 'System'} onChange={(event) => change({ system: event.target.value })} className={selectStyle}>
+            <option value="">{es ? 'Sistemas' : 'All systems'}</option>
+            {Object.keys(systemNames).map((id) => (
+              <option key={id} value={id}>{systemName(id, locale)}</option>
+            ))}
+          </select>
         </div>
       </section>
 
-      <section className="border-b border-vw-line bg-vw-paper py-6 shadow-[0_8px_24px_rgba(55,42,28,0.04)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row gap-4">
+      {(filters.length > 0 || query) && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-vw-blue">
+          {filters.length > 0 && <span>{filters.join(' · ')}</span>}
+          <button type="button" onClick={reset} className="inline-flex min-h-10 items-center gap-1 font-semibold text-vw-link-blue hover:underline">
+            <UiIcon name="close" className="size-4" /> {es ? 'Borrar filtros' : 'Clear filters'}
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm text-vw-muted">
+        <p role="status" className="tabular-nums">
+          {filtered.length === 1 ? '1 manual' : es ? `${visible.length} de ${filtered.length} manuales` : `${visible.length} of ${filtered.length} manuals`}
+        </p>
+        <div className="flex items-center gap-4">
+          <label className="flex items-center gap-1">
+            <span className="hidden sm:inline">{es ? 'Ordenar por' : 'Sort by'}</span>
             <select
-              value={selectedGeneration}
-              onChange={(e) => { setSelectedGeneration(e.target.value); setSelectedModel('all'); }}
-              className="rounded-md border border-vw-line bg-vw-cream px-4 py-2 text-vw-dark focus:border-vw-gold focus:outline-none focus:ring-2 focus:ring-vw-gold/20"
+              value={sort}
+              aria-label={es ? 'Ordenar por' : 'Sort by'}
+              onChange={(event) => change({ sort: event.target.value })}
+              className="min-h-11 bg-transparent font-semibold text-vw-blue"
             >
-              <option value="all">{t('All Generations')}</option>
-              {generations.map((gen) => (
-                <option key={gen.id} value={gen.id}>
-                  {gen.name}
-                </option>
-              ))}
+              <option value="newest">{es ? 'Más recientes' : 'Newest'}</option>
+              <option value="downloads">{es ? 'Más descargados' : 'Most downloads'}</option>
+              <option value="title">{es ? 'Título A–Z' : 'Title A–Z'}</option>
             </select>
-            <select
-              value={selectedModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-              className="rounded-md border border-vw-line bg-vw-cream px-4 py-2 text-vw-dark disabled:cursor-not-allowed disabled:opacity-55 focus:border-vw-gold focus:outline-none focus:ring-2 focus:ring-vw-gold/20"
-              disabled={!currentModels.length}
-            >
-              <option value="all">{t('All Models')}</option>
-              {currentModels.map((model) => (
-                <option key={model} value={model}>
-                  {model}
-                </option>
-              ))}
-            </select>
-            <select
-              value={selectedSystem}
-              onChange={(e) => setSelectedSystem(e.target.value)}
-              className="rounded-md border border-vw-line bg-vw-cream px-4 py-2 text-vw-dark focus:border-vw-gold focus:outline-none focus:ring-2 focus:ring-vw-gold/20"
-            >
-              <option value="all">{t('All Systems')}</option>
-              {systemsList.map((sys) => (
-                <option key={sys.id} value={sys.id}>
-                  {locale === 'es-MX' ? systemNamesEs[sys.id] || sys.name : sys.name}
-                </option>
-              ))}
-            </select>
-            {vehicle && (
-              <button
-                onClick={() => setSelectedGeneration(selectedGeneration === vehicle.generation ? 'all' : vehicle.generation)}
-                className={`inline-flex items-center px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-                  selectedGeneration === vehicle.generation
-                    ? 'bg-vw-blue text-white'
-                    : 'border border-vw-line bg-vw-cream text-vw-blue hover:border-vw-gold/60 hover:bg-vw-surface'
-                }`}
-              >
-                <UiIcon name="vehicle" className="mr-1.5 h-4 w-4" />
-                {t('My Car')}
-              </button>
-            )}
-            <Link
-              href={localizedPath('/upload', locale)}
-              className="ml-auto btn-secondary py-2 px-4 text-center"
-            >
-              {t('Upload PDF')}
-            </Link>
+          </label>
+          <div role="group" aria-label={es ? 'Vista' : 'View'} className="hidden rounded-lg border border-vw-line bg-vw-paper p-0.5 md:flex">
+            {['list', 'grid'].map((mode) => {
+              const isGrid = mode === 'grid';
+              const label = isGrid ? (es ? 'Cuadrícula' : 'Grid view') : (es ? 'Lista' : 'List view');
+              return (
+                <button key={mode} type="button" aria-label={label} title={label} aria-pressed={isGrid === grid} onClick={() => change({ view: isGrid ? 'grid' : '' }, false)} className="grid size-10 place-items-center rounded-md text-vw-blue aria-pressed:bg-vw-blue aria-pressed:text-white">
+                  <svg aria-hidden="true" className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={isGrid ? 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' : 'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11'} />
+                  </svg>
+                </button>
+              );
+            })}
           </div>
         </div>
-      </section>
+      </div>
 
-      <section className="flex-1 bg-vw-surface py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {filteredPdfs.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-vw-line bg-vw-paper py-16 text-center">
-              <svg className="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              <p className="text-vw-muted">{t('No PDFs found')}</p>
-              <Link href={localizedPath('/upload', locale)} className="mt-4 inline-block text-vw-blue hover:underline">
-                {t('Upload your first PDF')}
-              </Link>
-            </div>
+      {visible.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-vw-line bg-vw-paper px-4 py-10 text-center">
+          <h2 className="text-2xl font-bold text-vw-blue">{es ? 'No se encontraron manuales' : 'No manuals found'}</h2>
+          {initialPdfs.length > 0 ? (
+            <button className="btn-primary mt-5" type="button" onClick={reset}>{es ? 'Ver todos los manuales' : 'Show all manuals'}</button>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredPdfs.map((pdf) => (
-                <div
-                  key={pdf.id}
-                  className="group overflow-hidden rounded-xl border border-vw-line bg-vw-paper shadow-[0_10px_28px_rgba(55,42,28,0.06)] transition-all hover:-translate-y-0.5 hover:border-vw-gold/55 hover:shadow-[0_16px_38px_rgba(55,42,28,0.1)]"
-                >
-                  <div className="p-6">
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-vw-red/20 bg-vw-red/10">
-                        <svg className="w-6 h-6 text-vw-red" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                        </svg>
-                      </div>
-                      <BookmarkButton
-                        itemType="pdf"
-                        itemId={pdf.id}
-                        initialBookmarked={bookmarkedPdfIds.includes(pdf.id)}
-                        onChange={(bookmarked) => updatePdfBookmark(pdf.id, bookmarked)}
-                      />
-                    </div>
-                    <h3 className="mb-2 line-clamp-2 font-bold text-vw-dark">
-                      <Link href={pdfManualPath(pdf)} className="hover:text-vw-link-blue hover:underline">
-                        {pdf.title}
-                      </Link>
-                    </h3>
-                    {pdf.description && (
-                      <p className="mb-3 line-clamp-2 text-sm leading-relaxed text-vw-muted">{pdf.description}</p>
-                    )}
-                    <div className="flex flex-wrap gap-2 mb-4">
-                      <span className="badge badge-blue">{getGenerationName(pdf.generation)}</span>
-                      {pdf.model && <span className="badge badge-green">{pdf.model}</span>}
-                      <span className="badge badge-gold">{locale === 'es-MX' ? systemNamesEs[pdf.system] || getSystemName(pdf.system) : getSystemName(pdf.system)}</span>
-                    </div>
-                    <div className="flex items-center justify-between border-t border-vw-line/70 pt-3 text-sm text-vw-muted">
-                      <span>{formatFileSize(pdf.fileSize)}</span>
-                      <span className="flex items-center gap-3">
-                        <span className="flex items-center gap-1">
-                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                          </svg>
-                          {pdf.downloads || 0}
-                        </span>
-                        <span>{formatDate(pdf.uploadedAt)}</span>
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 gap-2 mt-4 sm:grid-cols-3">
-                      <button
-                        onClick={() => setViewingPdf(pdf)}
-                        className="text-center btn-secondary py-2"
-                      >
-                        {t('Preview')}
-                      </button>
-                      <a
-                        href={pdf.url}
-                        download
-                        className="text-center btn-primary py-2"
-                      >
-                        {t('Download')}
-                      </a>
-                      <a
-                        href={pdfViewUrl(pdf)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-center btn-secondary py-2"
-                      >
-                        {t('Open')}
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {viewingPdf && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-vw-dark/85 p-4 backdrop-blur-sm">
-              <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-vw-line bg-vw-paper shadow-[0_28px_80px_rgba(0,0,0,0.35)]">
-                <div className="flex items-center justify-between border-b border-vw-line p-4">
-                  <h3 className="font-bold text-vw-blue">{viewingPdf.title}</h3>
-                  <button
-                    onClick={() => setViewingPdf(null)}
-                    className="text-2xl text-vw-muted hover:text-vw-red"
-                  >
-                    &times;
-                  </button>
-                </div>
-                <div className="flex-1 overflow-auto bg-vw-surface p-4">
-                  <iframe
-                    src={pdfViewUrl(viewingPdf)}
-                    className="w-full h-[70vh] border-0"
-                    title={viewingPdf.title}
-                  />
-                </div>
-                <div className="flex flex-col gap-3 border-t border-vw-line p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <span className="text-sm text-vw-muted">{formatFileSize(viewingPdf.fileSize)}</span>
-                  <div className="flex flex-wrap gap-2">
-                    <a
-                      href={viewingPdf.url}
-                      download
-                      className="btn-primary px-4 py-2"
-                    >
-                      {t('Download')}
-                    </a>
-                    <a
-                      href={pdfViewUrl(viewingPdf)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-secondary px-4 py-2"
-                    >
-                      {t('Open')}
-                    </a>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <Link href={localizedPath('/upload', locale)} className="btn-primary mt-5 inline-block">{es ? 'Subir PDF' : 'Upload PDF'}</Link>
           )}
         </div>
-      </section>
+      ) : (
+        <ul className={`divide-y divide-vw-line overflow-hidden rounded-xl border border-vw-line ${grid ? 'md:grid md:grid-cols-2 md:gap-4 md:divide-y-0 md:rounded-none md:border-0 xl:grid-cols-3' : ''}`}>
+          {visible.map((pdf) => (
+            <LibraryManual
+              key={pdf.id}
+              pdf={pdf}
+              grid={grid}
+              bookmarked={!!user && bookmarks.includes(pdf.id)}
+              onBookmark={(saved) => setBookmarks((ids) => saved ? [...ids, pdf.id] : ids.filter((id) => id !== pdf.id))}
+            />
+          ))}
+        </ul>
+      )}
+
+      {visible.length < filtered.length && (
+        <div className="mt-6 text-center">
+          <button type="button" className="btn-primary" onClick={() => change({ page: String(page + 1) }, false)}>
+            {es ? 'Mostrar más' : 'Load more'} ({Math.min(pageSize, filtered.length - visible.length)})
+          </button>
+        </div>
+      )}
     </div>
   );
 }

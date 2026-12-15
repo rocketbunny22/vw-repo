@@ -1,3 +1,4 @@
+import { SystemArt } from '@/components/SystemArt';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
@@ -65,21 +66,21 @@ export default async function SpanishGenerationPage({ params }: { params: Promis
     <div className="flex flex-col">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(generationJsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }} />
-      <section className="border-b border-vw-gold/35 bg-[linear-gradient(135deg,var(--vw-dark),var(--vw-blue))] py-16">
+      <section className="border-b border-vw-gold/35 bg-[linear-gradient(135deg,var(--vw-dark),var(--vw-blue))] py-6 sm:py-9">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex gap-2 text-sm text-gray-300 mb-2">
-            <Link href="/es-mx" className="hover:text-vw-gold">Inicio</Link>
+            <Link href="/es-mx" className="hover:text-vw-gold-light">Inicio</Link>
             <span>/</span>
-            <span className="text-vw-gold">{generation.name}</span>
+            <span className="text-vw-gold-light">{generation.name}</span>
           </div>
           <h1 className="text-4xl font-bold text-white mb-2">Volkswagen {generation.name}</h1>
           <p className="text-xl text-vw-steel">{generation.years}</p>
         </div>
       </section>
 
-      <section className="border-b border-vw-line bg-vw-paper py-8">
+      <section className="border-b border-vw-line bg-vw-paper py-4">
         <div className="max-w-7xl mx-auto px-4">
-          <div className="grid grid-cols-2 gap-4 text-center md:grid-cols-3 md:divide-x md:divide-vw-line">
+          <div className="grid grid-cols-3 gap-2 text-center md:divide-x md:divide-vw-line">
             <div><div className="text-2xl font-bold text-vw-blue">{generation.systems.length}</div><div className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-vw-muted">Sistemas</div></div>
             <div><div className="text-2xl font-bold text-vw-blue">{generation.models.length}</div><div className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-vw-muted">Modelos</div></div>
             <div><div className="text-2xl font-bold text-vw-blue">{relatedPdfs.length}</div><div className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-vw-muted">PDFs</div></div>
@@ -87,7 +88,7 @@ export default async function SpanishGenerationPage({ params }: { params: Promis
         </div>
       </section>
 
-      <section className="border-b border-vw-line bg-vw-cream px-4 py-10">
+      <section className="border-b border-vw-line bg-vw-cream px-4 py-5">
         <div className="mx-auto max-w-7xl">
           <div className="max-w-4xl border-l-4 border-vw-gold pl-5">
             <h2 className="text-2xl font-bold text-vw-blue">Información de reparación del Volkswagen {generation.name}</h2>
@@ -101,15 +102,15 @@ export default async function SpanishGenerationPage({ params }: { params: Promis
         </div>
       </section>
 
-      <section className="bg-vw-surface px-4 py-12">
+      <section className="bg-vw-surface px-4 py-6 sm:py-9">
         <div className="max-w-7xl mx-auto">
           <h2 className="mb-2 text-2xl font-bold text-vw-blue">Sistemas del Volkswagen {generation.name}</h2>
           <p className="mb-6 max-w-3xl text-vw-muted">Elige un sistema para consultar especificaciones, problemas comunes, mantenimiento, manuales y recursos de reparación de esta generación.</p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {generation.systems.map((system, index) => (
-              <Link key={system.id} href={toSpanishPath(`/systems/${system.slug}?gen=${generation.slug}`)} className="group block rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_8px_22px_rgba(55,42,28,0.05)] transition-all hover:-translate-y-0.5 hover:border-vw-gold/60 hover:shadow-[0_14px_32px_rgba(55,42,28,0.09)]">
+            {generation.systems.map((system) => (
+              <Link key={system.id} href={toSpanishPath(`/systems/${system.slug}?gen=${generation.slug}`)} className="group block rounded-xl border border-vw-line bg-vw-paper p-4 shadow-[0_8px_22px_rgba(55,42,28,0.05)] transition-all hover:-translate-y-0.5 hover:border-vw-gold/60 hover:shadow-[0_14px_32px_rgba(55,42,28,0.09)]">
                 <div className="flex items-start gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-vw-gold/35 bg-vw-gold/10 text-vw-blue transition-colors group-hover:bg-vw-gold/20"><span className="font-bold">{index + 1}</span></div>
+                  <SystemArt slug={system.slug} />
                   <div>
                     <h3 className="font-bold text-vw-dark">{systemNamesEs[system.slug] || system.name} del Volkswagen {generation.name}</h3>
                     <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-vw-muted">
@@ -124,7 +125,7 @@ export default async function SpanishGenerationPage({ params }: { params: Promis
       </section>
 
       {relatedGuides.length > 0 && (
-        <section className="border-t border-vw-line bg-vw-paper px-4 py-12">
+        <section className="border-t border-vw-line bg-vw-paper px-4 py-6 sm:py-9">
           <div className="mx-auto max-w-7xl">
             <div className="mb-6 flex items-end justify-between gap-4">
               <div>
@@ -151,7 +152,7 @@ export default async function SpanishGenerationPage({ params }: { params: Promis
       )}
 
       {relatedPdfs.length > 0 && (
-        <section className="border-t border-vw-line bg-vw-cream px-4 py-12" aria-labelledby="pdfs-generacion-title">
+        <section className="border-t border-vw-line bg-vw-cream px-4 py-6 sm:py-9" aria-labelledby="pdfs-generacion-title">
           <div className="max-w-7xl mx-auto">
             <div className="flex items-center justify-between mb-6 gap-4">
               <div>
@@ -180,7 +181,7 @@ export default async function SpanishGenerationPage({ params }: { params: Promis
         </section>
       )}
 
-      <section className="border-t border-vw-line bg-vw-paper px-4 py-12">
+      <section className="border-t border-vw-line bg-vw-paper px-4 py-6 sm:py-9">
         <div className="max-w-7xl mx-auto">
           <h2 className="text-2xl font-bold text-vw-blue mb-6">Modelos</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

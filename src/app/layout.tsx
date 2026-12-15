@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
+import { SelectedVehicleProvider } from "@/components/SelectedVehicleProvider";
 import Navbar from "@/components/Navbar";
 import AnnouncementBar from "@/components/AnnouncementBar";
 import Footer from "@/components/Footer";
@@ -115,12 +116,14 @@ export default async function RootLayout({
         />
         <LanguageProvider initialLocale={locale}>
           <AuthProvider>
-            <Navbar />
-            <AnnouncementBar announcement={announcement} locale={locale} />
-            <main className="flex-grow">
-              {children}
-            </main>
-            <Footer />
+            <SelectedVehicleProvider>
+              <Navbar />
+              <AnnouncementBar announcement={announcement} locale={locale} />
+              <main id="main" className="flex-grow">
+                {children}
+              </main>
+              <Footer />
+            </SelectedVehicleProvider>
           </AuthProvider>
         </LanguageProvider>
         <Analytics />

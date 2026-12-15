@@ -1,5 +1,6 @@
 'use client';
 
+import LanguageToggle from './LanguageToggle';
 import Link from 'next/link';
 import { useLanguage } from '@/components/LanguageProvider';
 import { localizedPath, navigationLabels, systemNamesEs } from '@/lib/localization';
@@ -22,8 +23,8 @@ export default function Footer() {
   return (
     <footer className="border-t-4 border-vw-gold bg-vw-dark text-[#d9d2c8]">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-6">
-          <div className="lg:col-span-2 lg:pr-10">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-7 lg:grid-cols-6">
+          <div className="col-span-2 lg:pr-10">
             <div className="mb-5 flex items-center gap-3">
               <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full border border-vw-gold/50 bg-vw-gold/10 text-sm font-bold text-vw-gold-light">VW</span>
               <h3 className="text-2xl font-bold text-white [font-family:var(--font-display)]">VW Repo</h3>
@@ -33,6 +34,7 @@ export default function Footer() {
                 ? 'Recursos técnicos para entusiastas de Volkswagen, desde clásicos enfriados por aire hasta modelos modernos.'
                 : 'A practical archive of manuals, repair knowledge, and technical context for Volkswagen owners.'}
             </p>
+            <LanguageToggle className="mt-4" />
             <p className="mt-5 text-xs font-bold uppercase tracking-[0.16em] text-vw-gold-light">
               {spanish ? 'Hecho para entusiastas' : 'Built for enthusiasts'}
             </p>
@@ -68,6 +70,8 @@ export default function Footer() {
               <li><Link href={href('/guides')} className="hover:text-vw-gold">{labels.guides}</Link></li>
               <li><Link href={href('/library')} className="hover:text-vw-gold">{spanish ? 'Biblioteca PDF' : 'PDF Library'}</Link></li>
               <li><Link href={href('/search')} className="hover:text-vw-gold">{labels.search}</Link></li>
+              <li><Link href={href('/feedback')} className="hover:text-vw-gold">{labels.feedback}</Link></li>
+              <li><Link href={href('/upload')} className="hover:text-vw-gold">{labels.upload}</Link></li>
               <li><Link href={href('/submit-guide')} className="hover:text-vw-gold">{labels.submitGuide}</Link></li>
             </ul>
           </div>
@@ -88,7 +92,7 @@ export default function Footer() {
 
         <section
           aria-labelledby="footer-legal-notice"
-          className="mt-6 border-t border-white/10 pt-6 text-xs leading-relaxed text-[#938b82]"
+          className="mt-6 border-t border-white/10 pt-6 text-xs leading-relaxed text-[#b5afa6]"
         >
           <h2 id="footer-legal-notice" className="sr-only">Legal notice</h2>
           <p>

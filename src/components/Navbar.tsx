@@ -1,266 +1,141 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import Image from 'next/image';
+import { useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import Link from 'next/link';
 import { generations } from '@/data/generations';
-import { VehicleProfile } from '@/types';
-import UiIcon from '@/components/UiIcon';
+import UiIcon, { type IconName } from '@/components/UiIcon';
 import { useLanguage } from '@/components/LanguageProvider';
 import { localizedPath, navigationLabels } from '@/lib/localization';
 import { useAuth } from '@/components/AuthProvider';
+import LanguageToggle from './LanguageToggle';
+
+type Menu = 'cars' | 'account' | 'contribute' | 'mobile';
 
 export default function Navbar() {
   const { locale } = useLanguage();
+  const es = locale === 'es-MX';
   const labels = navigationLabels[locale];
   const href = (path: string) => localizedPath(path, locale);
   const { user, serviceUnavailable, logout } = useAuth();
-  const [vehicle, setVehicle] = useState<VehicleProfile | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const header = useRef<HTMLElement>(null);
+  const pathname = usePathname();
+  const manuals = es ? 'Manuales' : 'Manuals';
+  const garage = es ? 'Mi garaje' : 'My garage';
+  const cars = es ? 'Modelos' : 'Browse cars';
+  const contribute = es ? 'Colaborar' : 'Contribute';
+  const tabs: [string, string, IconName][] = [
+    ['/', labels.home, 'home'], ['/search', labels.search, 'search'], ['/library', manuals, 'guide'],
+    ['/bookmarks', es ? 'Guardados' : 'Saved', 'bookmark'], ['/my-vw', es ? 'Garaje' : 'Garage', 'garage'],
+  ];
+  const active = (path: string) => pathname === href(path) || (path === '/library' && pathname.startsWith('/manuals/'));
 
   useEffect(() => {
-    let isActive = true;
-
-    async function loadVehicle() {
-      if (!user) {
-        setVehicle(null);
-        return;
-      }
-
-      try {
-        const vehRes = await fetch('/api/user/vehicle');
-        const vehData = await vehRes.json();
-        if (isActive) setVehicle(vehData.vehicle || null);
-      } catch {
-        if (isActive) setVehicle(null);
-      }
+    if (!menu) return;
+    function closeOutside(event: Event) {
+      if (!header.current?.contains(event.target as Node)) setMenu(null);
     }
-
-    void loadVehicle();
-
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      header.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus();
+      setMenu(null);
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    document.addEventListener('keydown', escape);
     return () => {
-      isActive = false;
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+      document.removeEventListener('keydown', escape);
     };
-  }, [user]);
+  }, [menu]);
 
-  const handleLogout = async () => {
-    await logout();
-    window.location.href = href('/');
-  };
+  const link = (path: string, label: string, icon?: IconName) => (
+    <Link href={href(path)} aria-current={active(path) ? 'page' : undefined} className="site-nav__link" onClick={() => setMenu(null)}>
+      {icon && <UiIcon name={icon} />}{label}
+    </Link>
+  );
+  const generationLinks = generations.map((gen) => (
+    <Link key={gen.id} href={href('/generation/' + gen.slug)} onClick={() => setMenu(null)}
+      className="rounded-md px-3 py-2 hover:bg-vw-steel">
+      <span className="block font-bold">{gen.name}</span>
+      <span className="text-xs font-normal text-vw-muted">{gen.years.replace('Present', es ? 'actualidad' : 'present')}</span>
+    </Link>
+  ));
+  const contributions = <>{link('/submit-guide', labels.submitGuide, 'guide')}{link('/upload', labels.upload, 'pdf')}</>;
+  const account = user ? <>
+    {link('/profile', labels.profile, 'user')}
+    {link('/bookmarks', labels.saved, 'bookmark')}
+    {user.role === 'admin' && link('/admin', labels.admin)}
+    <button className="site-nav__link" onClick={async () => {
+      setMenu(null);
+      await logout();
+      window.location.assign(href('/'));
+    }}>{labels.signOut}</button>
+  </> : serviceUnavailable
+    ? <span className="px-2 text-xs" role="status">{es ? 'Cuentas sin conexión' : 'Accounts offline'}</span>
+    : link('/login', labels.signIn, 'user');
 
-  return (
-    <nav className="sticky top-0 z-50 border-b border-vw-gold/30 bg-vw-dark text-vw-cream shadow-[0_5px_24px_rgba(20,39,48,0.18)]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex h-[4.5rem] items-center justify-between">
-          <a href={href('/')} className="flex h-12 w-36 items-center justify-center overflow-hidden rounded-md transition-opacity hover:opacity-90">
-            <Image
-              src="/images/vwrepo_log_nobg.png"
-              alt="VW Repo"
-              width={200}
-              height={133}
-              className="h-14 w-auto scale-[2] object-contain"
-              priority
-            />
-          </a>
-
-          <div className="hidden xl:block">
-            <div className="flex items-baseline space-x-2">
-              <a href={href('/')} className="rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-white/10 hover:text-white">
-                {labels.home}
-              </a>
-
-              <div className="relative group">
-                <button className="flex items-center rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-white/10 hover:text-white" aria-haspopup="true">
-                  {labels.generations}
-                  <svg className="ml-1 w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
-                <div className="invisible absolute left-0 z-50 mt-0 w-48 rounded-lg border border-vw-line bg-vw-paper opacity-0 shadow-[0_18px_45px_rgba(20,39,48,0.2)] transition-all group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
-                  <div className="py-1">
-                    {generations.map((gen) => (
-                      <a
-                        key={gen.id}
-                        href={href(`/generation/${gen.slug}`)}
-                        className="block px-4 py-2 text-sm text-vw-dark transition-colors hover:bg-vw-steel hover:text-vw-blue"
-                      >
-                        {gen.name}
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <a href={href('/search')} className="rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-white/10 hover:text-white">
-                {labels.search}
-              </a>
-
-              <a href={href('/library')} className="rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-white/10 hover:text-white">
-                {labels.pdfs}
-              </a>
-
-              <a href={href('/guides')} className="rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-white/10 hover:text-white">
-                {labels.guides}
-              </a>
-
-              {user && (
-                <a href={href('/my-vw')} className="rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-white/10 hover:text-white">
-                  {labels.myVw}
-                </a>
-              )}
-
-              <a href={href('/feedback')} className="rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-white/10 hover:text-white">
-                {labels.feedback}
-              </a>
-
-              {user?.role === 'admin' && (
-                <a href={href('/admin')} className="rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-white/10 hover:text-white">
-                  {labels.admin}
-                </a>
-              )}
-
-              <a href={href('/submit-guide')} className="rounded-md border border-vw-gold/60 bg-vw-gold px-3 py-2 text-sm font-semibold text-vw-dark transition-colors hover:bg-vw-gold-light">
-                {labels.submitGuide}
-              </a>
-
-              {serviceUnavailable ? (
-                <span className="px-3 py-2 text-sm text-amber-200" role="status">Account service unavailable</span>
-              ) : user ? (
-                <div className="relative group">
-                  <button className="flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-white/10 hover:text-white" aria-haspopup="true">
-                    {vehicle && (
-                      <UiIcon
-                        name="vehicle"
-                        title={`${vehicle.nickname || ''} ${vehicle.model}`}
-                        className="h-4 w-4"
-                      />
-                    )}
-                    {user.username}
-                    <svg className="ml-1 w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </button>
-                  <div className="invisible absolute right-0 z-50 mt-0 w-40 rounded-lg border border-vw-line bg-vw-paper opacity-0 shadow-[0_18px_45px_rgba(20,39,48,0.2)] transition-all group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
-                    <div className="py-1">
-                      <a href={href('/my-vw')} className="block px-4 py-2 text-sm text-vw-dark hover:bg-vw-steel hover:text-vw-blue">
-                        {labels.myVw}
-                      </a>
-                      <a href={href('/profile')} className="block px-4 py-2 text-sm text-vw-dark hover:bg-vw-steel hover:text-vw-blue">
-                        {labels.profile}
-                      </a>
-                      <a href={href('/upload')} className="block px-4 py-2 text-sm text-vw-dark hover:bg-vw-steel hover:text-vw-blue">
-                        {labels.upload}
-                      </a>
-                      <a href={href('/bookmarks')} className="block px-4 py-2 text-sm text-vw-dark hover:bg-vw-steel hover:text-vw-blue">
-                        {labels.saved}
-                      </a>
-                      <button onClick={handleLogout} className="block w-full px-4 py-2 text-left text-sm text-vw-dark hover:bg-vw-steel hover:text-vw-blue">
-                        {labels.signOut}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center space-x-2">
-                  <a href={href('/login')} className="rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-white/10 hover:text-white">
-                    {labels.signIn}
-                  </a>
-                  <a href={href('/signup')} className="rounded-md border border-vw-gold/60 bg-vw-gold px-3 py-2 text-sm font-semibold text-vw-dark transition-colors hover:bg-vw-gold-light">
-                    {labels.signUp}
-                  </a>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="xl:hidden">
-            <button
-              onClick={() => setMenuOpen(!menuOpen)}
-              className="rounded-md p-2 transition-colors hover:bg-white/10"
-              aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              aria-expanded={menuOpen}
-              aria-controls="mobile-navigation"
-            >
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                {menuOpen ? (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                ) : (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                )}
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        {menuOpen && (
-          <div id="mobile-navigation" className="border-t border-vw-gold/20 pb-4 xl:hidden">
-            <a href={href('/')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-              {labels.home}
-            </a>
-            <a href={href('/search')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-              {labels.search}
-            </a>
-            <a href={href('/library')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-              {labels.pdfs}
-            </a>
-            <a href={href('/guides')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-              {labels.guides}
-            </a>
-            <a href={href('/feedback')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-              {labels.feedback}
-            </a>
-            <a href={href('/submit-guide')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-              {labels.submitGuide}
-            </a>
-            {user?.role === 'admin' && (
-              <a href={href('/admin')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-                {labels.admin}
-              </a>
-            )}
-            {serviceUnavailable ? (
-              <p className="px-3 py-2 text-sm text-amber-200" role="status">Account service unavailable</p>
-            ) : user ? (
-              <>
-                <a href={href('/my-vw')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-                  {labels.myVw}
-                </a>
-                <a href={href('/profile')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-                  {labels.profile}
-                </a>
-                <a href={href('/upload')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-                  {labels.upload}
-                </a>
-                <a href={href('/bookmarks')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-                  {labels.saved}
-                </a>
-                <button onClick={handleLogout} className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-white/10">
-                  {labels.signOut}
-                </button>
-              </>
-            ) : (
-              <>
-                <a href={href('/login')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-                  {labels.signIn}
-                </a>
-                <a href={href('/signup')} className="block rounded-md px-3 py-2 text-sm hover:bg-white/10">
-                  {labels.signUp}
-                </a>
-              </>
-            )}
-            <div className="mt-2 border-t border-vw-gold/20 pt-2">
-              <div className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-vw-gold-light">{labels.generations}</div>
-              {generations.map((gen) => (
-                <a
-                  key={gen.id}
-                  href={href(`/generation/${gen.slug}`)}
-                  className="block rounded-md px-3 py-1 text-sm hover:bg-white/10"
-                >
-                  {gen.name}
-                </a>
-              ))}
-            </div>
+  function dropdown(id: Menu, label: string, children: React.ReactNode) {
+    const mobile = id === 'mobile';
+    return (
+      <div className={mobile ? 'lg:hidden' : 'relative'}>
+        <button className="site-nav__link" aria-label={label} aria-expanded={menu === id}
+          onClick={() => setMenu(menu === id ? null : id)}>
+          {!mobile && <span className="max-w-28 truncate">{label}</span>}
+          <UiIcon name={mobile ? menu === id ? 'close' : 'menu' : 'down'} className={mobile ? 'size-6' : 'size-4'} />
+        </button>
+        {menu === id && (
+          <div className={`site-nav__panel ${mobile ? 'inset-x-0' : id === 'cars' ? 'left-0 grid w-96 grid-cols-2' : 'right-0 w-52'}`}>
+            {children}
           </div>
         )}
       </div>
-    </nav>
+    );
+  }
+
+  return (
+    <>
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-[80] focus:bg-white focus:p-3">
+        {es ? 'Ir al contenido' : 'Skip to content'}
+      </a>
+      <header ref={header} className="site-nav sticky top-0 z-50 bg-vw-dark text-vw-cream">
+        <nav aria-label={es ? 'Principal' : 'Main'} className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 text-sm font-semibold sm:px-6 lg:px-8">
+          <Link href={href('/')} aria-label="VW Repo" onClick={() => setMenu(null)} className="site-nav__logo">VW<span>REPO</span></Link>
+          <div className="ml-4 hidden items-center gap-1 lg:flex">
+            {dropdown('cars', cars, generationLinks)}
+            {link('/library', manuals)}
+            {link('/guides', labels.guides)}
+            {dropdown('contribute', contribute, contributions)}
+          </div>
+          <div className="ml-auto hidden items-center gap-1 lg:flex">
+            <Link className="site-nav__link" href={href('/search')} aria-label={labels.search} onClick={() => setMenu(null)}><UiIcon name="search" /></Link>
+            {link('/my-vw', garage, 'garage')}
+            <div className="ml-1 border-l border-white/20 pl-2">{user ? dropdown('account', user.username, account) : account}</div>
+          </div>
+          <div className="ml-auto flex items-center lg:hidden">
+            {link('/guides', labels.guides)}
+            {dropdown('mobile', es ? 'Menú' : 'Menu', <>
+              {link('/guides', labels.guides, 'guide')}
+              <details><summary className="site-nav__link">{cars}<UiIcon name="down" /></summary>
+                <div className="grid grid-cols-2">{generationLinks}</div>
+              </details>
+              {contributions}
+              <div className="mt-1 border-t border-vw-line pt-1">{account}</div>
+              <LanguageToggle onChange={() => setMenu(null)} className="m-2" variant="settings" />
+            </>)}
+          </div>
+        </nav>
+      </header>
+      <nav aria-label={es ? 'Accesos rápidos' : 'Shortcuts'} className="mobile-tabs fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-vw-line bg-vw-paper lg:hidden">
+        {tabs.map(([path, label, icon]) => (
+          <Link key={path} href={href(path)} aria-current={active(path) ? 'page' : undefined}
+            className="flex h-16 flex-col items-center justify-center gap-1 border-t-2 border-transparent text-[11px] font-semibold text-vw-muted aria-[current=page]:border-vw-gold aria-[current=page]:text-vw-blue">
+            <UiIcon name={icon} className="size-[21px]"/>{label}
+          </Link>
+        ))}
+      </nav>
+    </>
   );
 }

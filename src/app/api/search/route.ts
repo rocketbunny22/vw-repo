@@ -10,22 +10,9 @@ import { consumeRateLimit, isRedisUnavailableError, redisUnavailableResponse } f
 import { requestClientIdentifier } from '@/lib/validation';
 import { pdfManualPath } from '@/lib/pdfUrls';
 import { resolvePdfSearchText } from '@/lib/pdfSearchMerge';
+import { normalizeSearch, parseResourceQuery, searchSnippet, type SearchResult } from '@/lib/resourceSearch';
 
 export const dynamic = 'force-dynamic';
-
-interface SearchResult {
-  type: 'generation' | 'pdf' | 'guide';
-  id: string;
-  title: string;
-  description: string;
-  generation: string;
-  system?: string;
-  model?: string;
-  url: string;
-  matchContext?: string;
-  matchSource?: 'title' | 'description' | 'metadata' | 'content' | 'pdf-text';
-  score: number;
-}
 
 const MAX_RESULTS = 80;
 const PDF_FILES_PER_BATCH = 8;
@@ -45,23 +32,30 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const query = searchParams.get('q')?.trim() || '';
+    const input = searchParams.get('q')?.trim() || '';
     const locale = searchParams.get('locale') === 'es-MX' ? 'es-MX' : 'en';
 
-    if (!query) {
+    if (!input) {
       return NextResponse.json({ results: [] });
     }
 
-    if (query.length > 200) {
+    if (input.length > 200) {
       return NextResponse.json({ error: 'Search query is too long' }, { status: 400 });
     }
 
-    const terms = tokenize(query);
+    const { query, terms, generation, system } = parseResourceQuery(input);
+    const requestedGeneration = searchParams.get('gen') || generation;
+    const type = searchParams.get('type');
+    const fits = (item: { generation: string; system?: string }) =>
+      (!requestedGeneration || item.generation === requestedGeneration)
+      && (!system || item.system === system);
     if (terms.length === 0) {
       return NextResponse.json({ results: [] });
     }
 
-    const pdfs = (await getAllPdfs({ withDownloads: false })).filter((pdf) => pdf.approved !== false);
+    const pdfs = !type || type === 'pdf'
+      ? (await getAllPdfs({ withDownloads: false })).filter((pdf) => pdf.approved !== false && fits(pdf))
+      : [];
     // Keep generation records for one file together so its body is fetched once.
     const byFile = new Map<string, PdfDocument[]>();
     for (const pdf of pdfs) {
@@ -77,7 +71,9 @@ export async function GET(request: NextRequest) {
       pdfResults.push(...searchPdfs(batch, texts, query, terms));
     }
 
-    const approvedUserGuides = (await getUserGuides()).filter((guide) => guide.approved);
+    const approvedUserGuides = !type || type === 'guide'
+      ? (await getUserGuides()).filter((guide) => guide.approved)
+      : [];
     const allGuides = [...diyGuides, ...approvedUserGuides];
     const searchableGuides = locale === 'es-MX'
       ? allGuides.map((guide) => {
@@ -86,16 +82,16 @@ export async function GET(request: NextRequest) {
         })
       : allGuides;
 
-    const results = [
+    const matches = [
       ...searchGenerationSystems(query, terms, locale),
       ...searchGenerations(query, terms, locale),
       ...pdfResults,
       ...searchGuides(searchableGuides, query, terms, locale),
     ]
-      .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
-      .slice(0, MAX_RESULTS);
+      .filter((result) => (!type || result.type === type) && fits(result))
+      .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
 
-    return NextResponse.json({ results });
+    return NextResponse.json({ results: matches.slice(0, MAX_RESULTS), total: matches.length });
   } catch (error) {
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();
     console.error('Search error:', error);
@@ -119,19 +115,19 @@ function searchPdfs(pdfs: PdfDocument[], searchTexts: ReadonlyMap<string, string
       const metadataScore = scoreText(metadata, query, terms, 12);
       const searchText = resolvePdfSearchText(pdf, searchTexts);
       const bodyScore = scoreText(searchText, query, terms, 3);
-      const score = metadataScore + bodyScore;
+      const score = metadataScore + bodyScore + scoreText(pdf.title, query, terms, 14);
 
       if (score <= 0) return null;
 
       const context = bodyScore > 0 && searchText
-        ? createSnippet(searchText, terms)
+        ? searchSnippet(searchText, terms)
         : undefined;
 
       return {
         type: 'pdf' as const,
         id: pdf.id,
         title: pdf.title,
-        description: context || pdf.description || pdf.originalName,
+        description: context || searchSnippet(pdf.description || '') || pdf.originalName,
         generation: pdf.generation,
         system: pdf.system,
         model: pdf.model || pdf.models?.[0],
@@ -159,17 +155,17 @@ function searchGuides(guides: DiyGuide[], query: string, terms: string[], locale
 
       const metadataScore = scoreText(metadata, query, terms, 10);
       const contentScore = scoreText(guide.content, query, terms, 3);
-      const score = metadataScore + contentScore;
+      const score = metadataScore + contentScore + scoreText(guide.title, query, terms, 14);
 
       if (score <= 0) return null;
 
-      const context = contentScore > 0 ? createSnippet(guide.content, terms) : undefined;
+      const context = contentScore > 0 ? searchSnippet(guide.content, terms) : undefined;
 
       return {
         type: 'guide' as const,
         id: guide.id,
         title: guide.title,
-        description: context || `${guide.content.substring(0, 150)}...`,
+        description: context || searchSnippet(guide.content) || guide.title,
         generation: guide.generation,
         system: guide.system,
         url: locale === 'es-MX' ? toSpanishPath(`/guides/${guide.slug}`) : `/guides/${guide.slug}`,
@@ -233,7 +229,7 @@ function searchGenerationSystems(query: string, terms: string[], locale: 'en' | 
 
       if (score <= 0) return;
 
-      const context = contentScore > 0 ? createSnippet(system.content, terms) : undefined;
+      const context = contentScore > 0 ? searchSnippet(system.content, terms) : undefined;
 
       results.push({
         type: 'generation',
@@ -258,13 +254,11 @@ function searchGenerationSystems(query: string, terms: string[], locale: 'en' | 
 }
 
 function scoreText(text: string, query: string, terms: string[], weight: number): number {
-  const normalized = normalize(text);
+  const normalized = normalizeSearch(text);
   if (!normalized) return 0;
 
   let score = 0;
-  const normalizedQuery = normalize(query);
-
-  if (normalized.includes(normalizedQuery)) {
+  if (normalized.includes(query)) {
     score += weight * 4;
   }
 
@@ -275,34 +269,4 @@ function scoreText(text: string, query: string, terms: string[], weight: number)
   });
 
   return score;
-}
-
-function tokenize(query: string): string[] {
-  return Array.from(new Set(normalize(query).split(/\s+/).filter((term) => term.length > 1)));
-}
-
-function normalize(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
-
-function createSnippet(text: string, terms: string[]): string {
-  const normalizedText = text.toLowerCase();
-  const matchIndex = terms
-    .map((term) => normalizedText.indexOf(term))
-    .filter((index) => index >= 0)
-    .sort((a, b) => a - b)[0] ?? 0;
-
-  const start = Math.max(0, matchIndex - 90);
-  const end = Math.min(text.length, matchIndex + 220);
-  const snippet = text.slice(start, end).replace(/\s+/g, ' ').trim();
-
-  if (start > 0 && end < text.length) return `...${snippet}...`;
-  if (start > 0) return `...${snippet}`;
-  if (end < text.length) return `${snippet}...`;
-  return snippet;
 }

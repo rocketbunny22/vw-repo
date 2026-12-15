@@ -9,10 +9,6 @@ export const metadata: Metadata = createMetadata({
   locale: 'es-MX',
 });
 
-export default function SpanishLibraryPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ generation?: string; system?: string; model?: string }>;
-}) {
-  return <LibraryPage searchParams={searchParams} />;
-}
+export const dynamic = 'force-dynamic';
+
+export default LibraryPage;

@@ -53,17 +53,17 @@ export default function SignupPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="border-b border-vw-gold/25 bg-[linear-gradient(135deg,var(--vw-blue),var(--vw-dark))] py-12 sm:py-16">
+      <header className="border-b border-vw-gold/25 bg-[linear-gradient(135deg,var(--vw-blue),var(--vw-dark))] py-6 sm:py-9">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-vw-gold-light">Join the community</p>
-          <h1 className="mb-3 text-4xl font-bold text-white sm:text-5xl">Create Account</h1>
+          <h1 className="mb-3 text-3xl font-bold text-white sm:text-4xl">Create Account</h1>
           <p className="max-w-xl text-lg leading-relaxed text-vw-steel">
             Join the VW Repo community.
           </p>
         </div>
       </header>
 
-      <main className="flex-1 py-12 sm:py-16">
+      <div className="flex-1 py-6 sm:py-9">
         <div className="max-w-md mx-auto px-4 sm:px-6 lg:px-8">
           <form onSubmit={handleSubmit} className="rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_18px_45px_rgba(55,42,28,0.08)] sm:p-8">
             {error && (
@@ -143,7 +143,7 @@ export default function SignupPage() {
             </p>
           </form>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

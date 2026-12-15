@@ -7,7 +7,9 @@ import { localizedPath } from '@/lib/localization';
 export default function LanguageToggle({
   className = '',
   variant = 'nav',
+  onChange,
 }: {
+  onChange?: () => void;
   className?: string;
   variant?: 'nav' | 'settings';
 }) {
@@ -31,7 +33,8 @@ export default function LanguageToggle({
   const changeLocale = () => {
     const nextLocale = spanishActive ? 'en' : 'es-MX';
     setLocale(nextLocale);
-    router.push(`${localizedPath(pathname, nextLocale)}${window.location.search}${window.location.hash}`);
+    onChange?.();
+    router.push(localizedPath(pathname + window.location.search, nextLocale) + window.location.hash);
   };
 
   return (
