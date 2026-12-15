@@ -6,7 +6,8 @@ import MarkdownContent from '@/components/MarkdownContent';
 import CommentsSection from '@/components/CommentsSection';
 import { diyGuides } from '@/data/diyGuides';
 import { spanishGuideContent } from '@/data/diyGuides.es-MX';
-import { getUserGuides } from '@/data/guides';
+import { getApprovedGuide } from '@/data/publicCatalog';
+import CatalogUnavailable from '@/components/CatalogUnavailable';
 import { generations } from '@/data/generations';
 import { absoluteUrl, breadcrumbJsonLd, createMetadata, jsonLd, siteName, truncateDescription } from '@/lib/seo';
 import { difficultyNamesEs, englishGuideSlug, formatTimeEstimateEs, guideSlugsEs, systemNamesEs, toSpanishPath } from '@/lib/localization';
@@ -20,9 +21,8 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const englishSlug = englishGuideSlug(slug);
-  const userGuides = await getUserGuides();
-  const guide = diyGuides.find((item) => item.slug === englishSlug)
-    || userGuides.find((item) => item.slug === englishSlug && item.approved);
+  const guide = await getApprovedGuide(englishSlug);
+  if (guide === null) return {};
   if (!guide) return { title: 'Guía no encontrada', robots: { index: false, follow: false } };
   if (!spanishGuideContent[englishSlug]) {
     return {
@@ -47,9 +47,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function SpanishGuidePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const englishSlug = englishGuideSlug(slug);
-  const userGuides = await getUserGuides();
-  const guide = diyGuides.find((item) => item.slug === englishSlug)
-    || userGuides.find((item) => item.slug === englishSlug && item.approved);
+  const guide = await getApprovedGuide(englishSlug);
+  if (guide === null) return <CatalogUnavailable resource="guide" />;
   if (!guide) notFound();
   if (!spanishGuideContent[englishSlug]) permanentRedirect(`/guides/${guide.slug}`);
   const translated = spanishGuideContent[englishSlug] || guide;

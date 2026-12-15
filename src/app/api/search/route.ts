@@ -28,6 +28,7 @@ interface SearchResult {
 }
 
 const MAX_RESULTS = 80;
+const PDF_FILES_PER_BATCH = 8;
 
 export async function GET(request: NextRequest) {
   try {
@@ -61,7 +62,20 @@ export async function GET(request: NextRequest) {
     }
 
     const pdfs = (await getAllPdfs({ withDownloads: false })).filter((pdf) => pdf.approved !== false);
-    const pdfSearchTexts = await getPdfSearchTexts(pdfs);
+    // Keep generation records for one file together so its body is fetched once.
+    const byFile = new Map<string, PdfDocument[]>();
+    for (const pdf of pdfs) {
+      const group = byFile.get(pdf.filename);
+      if (group) group.push(pdf);
+      else byFile.set(pdf.filename, [pdf]);
+    }
+    const groups = Array.from(byFile.values());
+    const pdfResults: SearchResult[] = [];
+    for (let i = 0; i < groups.length; i += PDF_FILES_PER_BATCH) {
+      const batch = groups.slice(i, i + PDF_FILES_PER_BATCH).flat();
+      const texts = await getPdfSearchTexts(batch);
+      pdfResults.push(...searchPdfs(batch, texts, query, terms));
+    }
 
     const approvedUserGuides = (await getUserGuides()).filter((guide) => guide.approved);
     const allGuides = [...diyGuides, ...approvedUserGuides];
@@ -75,7 +89,7 @@ export async function GET(request: NextRequest) {
     const results = [
       ...searchGenerationSystems(query, terms, locale),
       ...searchGenerations(query, terms, locale),
-      ...searchPdfs(pdfs, pdfSearchTexts, query, terms),
+      ...pdfResults,
       ...searchGuides(searchableGuides, query, terms, locale),
     ]
       .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))

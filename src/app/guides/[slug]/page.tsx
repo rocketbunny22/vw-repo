@@ -4,8 +4,8 @@ import { notFound } from 'next/navigation';
 import { diyGuides } from '@/data/diyGuides';
 import { spanishGuideContent } from '@/data/diyGuides.es-MX';
 import { generations } from '@/data/generations';
-import { DiyGuide } from '@/types';
-import { getUserGuides } from '@/data/guides';
+import { getApprovedGuide } from '@/data/publicCatalog';
+import CatalogUnavailable from '@/components/CatalogUnavailable';
 import CommentsSection from '@/components/CommentsSection';
 import BookmarkButton from '@/components/BookmarkButton';
 import MarkdownContent from '@/components/MarkdownContent';
@@ -23,17 +23,6 @@ const systemsList = [
   { id: 'cooling', name: 'Cooling System' },
 ];
 
-async function getApprovedGuide(slug: string) {
-  const staticGuide = diyGuides.find((guide) => guide.slug === slug);
-
-  if (staticGuide) {
-    return staticGuide;
-  }
-
-  const userGuides: DiyGuide[] = await getUserGuides();
-  return userGuides.find((guide) => guide.slug === slug && guide.approved);
-}
-
 export async function generateMetadata({
   params,
 }: {
@@ -42,6 +31,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const guide = await getApprovedGuide(slug);
 
+  if (guide === null) return {};
   if (!guide) {
     return {
       title: 'DIY Guide Not Found',
@@ -73,6 +63,7 @@ export default async function GuidePage({
   const { slug } = await params;
   const guide = await getApprovedGuide(slug);
   
+  if (guide === null) return <CatalogUnavailable resource="guide" />;
   if (!guide) {
     notFound();
   }

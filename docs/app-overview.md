@@ -81,6 +81,7 @@ Copy `.env.example` to an ignored local env file and supply real credentials; ne
 | `comments` | Guide comments and report state |
 | `feedback` | Submitted feedback and review state |
 | `<collection>:version` | Optimistic-write version for mutable collection keys |
+| `pdf:search:<filename>` | Extracted text shared by records for the same file, stored as a JSON string |
 | `pdf:downloads:<id>` | Atomic PDF download counter |
 | `reset_token:<digest>` | Hashed, single-use password reset record with a 15-minute TTL |
 | `reset_tokens_by_email:<digest>` | Expiring reset-token revocation index used by account deletion |
@@ -110,7 +111,7 @@ The `vw_auth` cookie stores a base64 JSON session payload plus an HMAC signature
 6. Admin uploads are approved immediately; normal user uploads are held for moderation.
 7. Public listing and serving hide records where `approved === false`.
 
-Searchable text can be backfilled from the admin tools tab through `backfillPdfSearchText()`.
+Search loads extracted text for up to eight approved files at a time and scores the extracted text alongside metadata. Ordinary catalog reads skip the text keys. Searchable text can be backfilled from the admin tools tab through `backfillPdfSearchText()`.
 
 ## Guide Flow
 

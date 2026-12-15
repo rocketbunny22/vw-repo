@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { getApprovedPdfById } from '@/data/pdfs';
+import { getApprovedPdf } from '@/data/publicCatalog';
+import CatalogUnavailable from '@/components/CatalogUnavailable';
 import { generations } from '@/data/generations';
 import type { PdfDocument } from '@/types';
 import { pdfManualPath, pdfViewUrl } from '@/lib/pdfUrls';
@@ -16,10 +16,6 @@ import {
 } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
-
-const getApprovedPdf = cache(async (id: string): Promise<PdfDocument | undefined> => {
-  return (await getApprovedPdfById(id)) ?? undefined;
-});
 
 function manualTitle(title: string) {
   return /\b(?:manual|pdf)\b/i.test(title) ? title : `${title} PDF Manual`;
@@ -59,6 +55,7 @@ export async function generateMetadata({
   const { id } = await params;
   const pdf = await getApprovedPdf(id);
 
+  if (pdf === null) return {};
   if (!pdf) {
     return {
       title: 'Volkswagen Manual Not Found',
@@ -82,6 +79,7 @@ export default async function ManualPage({
 }) {
   const { id, slug } = await params;
   const pdf = await getApprovedPdf(id);
+  if (pdf === null) return <CatalogUnavailable resource="manual" />;
   if (!pdf) notFound();
 
   const canonicalPath = pdfManualPath(pdf);

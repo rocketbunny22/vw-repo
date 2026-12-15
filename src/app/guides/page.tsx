@@ -1,5 +1,5 @@
 import { diyGuides } from '@/data/diyGuides';
-import { getUserGuides } from '@/data/guides';
+import { getApprovedUserGuides } from '@/data/publicCatalog';
 import { toPublicGuideSummary } from '@/lib/publicSummaries';
 import GuidesClient from './GuidesClient';
 
@@ -16,10 +16,10 @@ export default async function GuidesPage({
   searchParams: Promise<GuidesSearchParams>;
 }) {
   const params = await searchParams;
-  const userGuides = await getUserGuides();
+  const userGuides = await getApprovedUserGuides();
   const guides = [
     ...diyGuides,
-    ...userGuides.filter((guide) => guide.approved),
+    ...(userGuides ?? []),
   ].map(toPublicGuideSummary);
 
   return (

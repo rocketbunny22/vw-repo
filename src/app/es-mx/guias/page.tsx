@@ -2,10 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { diyGuides } from '@/data/diyGuides';
 import { spanishGuideContent } from '@/data/diyGuides.es-MX';
-import { getUserGuides } from '@/data/guides';
+import { getApprovedUserGuides } from '@/data/publicCatalog';
 import { generations } from '@/data/generations';
 import { createMetadata } from '@/lib/seo';
-import { isRedisUnavailableError } from '@/lib/redis';
 import { difficultyNamesEs, formatTimeEstimateEs, systemNamesEs, toSpanishPath } from '@/lib/localization';
 import BookmarkButton from '@/components/BookmarkButton';
 
@@ -22,7 +21,7 @@ export default async function SpanishGuidesPage() {
   const userGuides = await getApprovedUserGuides();
   const guides = [
     ...diyGuides.filter((guide) => spanishGuideContent[guide.slug]),
-    ...userGuides,
+    ...(userGuides ?? []),
   ];
 
   return (
@@ -67,13 +66,4 @@ export default async function SpanishGuidesPage() {
       </section>
     </div>
   );
-}
-
-async function getApprovedUserGuides() {
-  try {
-    return (await getUserGuides()).filter((guide) => guide.approved);
-  } catch (error) {
-    if (!isRedisUnavailableError(error)) throw error;
-    return [];
-  }
 }
