@@ -93,19 +93,7 @@ export default async function SystemsPage({
   const systemInfo = filteredSystems[0];
   const selectedGen = gen ? generations.find((g) => g.slug === gen) : null;
 
-  const { pdfs, unavailable: pdfsUnavailable } = await getApprovedPdfs();
-  const relatedPdfs = pdfs.filter((pdf) => {
-    if (pdf.system !== slug) return false;
-
-    if (!selectedGen) return true;
-
-    const genValues = [
-      selectedGen.id?.toString(),
-      selectedGen.slug,
-    ];
-
-    return genValues.includes(String(pdf.generation));
-  });
+  const { pdfs: relatedPdfs, unavailable: pdfsUnavailable } = await getApprovedPdfs(slug, selectedGen?.id, selectedGen?.slug);
   const relatedGuides = selectedGen
     ? diyGuides.filter((guide) => guide.generation === selectedGen.id && guide.system === slug)
     : [];
@@ -351,10 +339,13 @@ export default async function SystemsPage({
   );
 }
 
-async function getApprovedPdfs() {
+async function getApprovedPdfs(system: string, generationId?: string, generationSlug?: string) {
   try {
-    const pdfs = (await getAllPdfs())
-      .filter((pdf) => pdf.approved !== false)
+    const pdfs = (await getAllPdfs({
+      filter: pdf => pdf.approved !== false && pdf.system === system
+        && (!generationId || pdf.generation === generationId || pdf.generation === generationSlug),
+      downloadLimit: generationId ? 3 : 0,
+    }))
       .map(toPublicPdfSummary);
     return { pdfs, unavailable: false };
   } catch (error) {

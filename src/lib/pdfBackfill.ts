@@ -20,7 +20,7 @@ export interface PdfSearchTextBackfillResult {
 }
 
 export async function backfillPdfSearchText(options: { force?: boolean } = {}): Promise<PdfSearchTextBackfillResult> {
-  const pdfs = await getAllPdfs({ withDownloads: false });
+  const pdfs = await getAllPdfs({ withDownloads: false, withSearchText: true });
   const missingKeys = await getMissingPdfSearchTextFilenames(pdfs);
   const candidates = pdfs.filter((pdf) => shouldBackfillPdf(pdf, missingKeys, options.force));
   const result: PdfSearchTextBackfillResult = {

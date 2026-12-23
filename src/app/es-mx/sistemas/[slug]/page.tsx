@@ -240,8 +240,10 @@ export default async function SpanishSystemPage({
 
 async function getApprovedPdfs(generationId: string, systemSlug: string) {
   try {
-    const pdfs = (await getAllPdfs())
-      .filter((pdf) => pdf.approved !== false && pdf.generation === generationId && pdf.system === systemSlug)
+    const pdfs = (await getAllPdfs({
+      filter: pdf => pdf.approved !== false && pdf.generation === generationId && pdf.system === systemSlug,
+      downloadLimit: 6,
+    }))
       .slice(0, 6)
       .map(toPublicPdfSummary);
     return { pdfs, unavailable: false };

@@ -6,7 +6,7 @@ import { SelectedVehicleProvider } from "@/components/SelectedVehicleProvider";
 import Navbar from "@/components/Navbar";
 import AnnouncementBar from "@/components/AnnouncementBar";
 import Footer from "@/components/Footer";
-import { getSiteAnnouncement } from "@/data/announcement";
+import { getPublicAnnouncement } from "@/data/announcement";
 import { isRedisUnavailableError } from "@/lib/redis";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { AuthProvider } from "@/components/AuthProvider";
@@ -86,7 +86,7 @@ export default async function RootLayout({
 }>) {
   const [requestHeaders, announcement] = await Promise.all([
     headers(),
-    getSiteAnnouncement().catch((error: unknown) => {
+    getPublicAnnouncement().catch((error: unknown) => {
       if (!isRedisUnavailableError(error)) console.error('Announcement load error:', error);
       return null;
     }),

@@ -14,11 +14,9 @@ const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
 export async function GET() {
   try {
-    const pdfs = await getAllPdfs();
+    const pdfs = await getAllPdfs({ filter: pdf => pdf.approved !== false });
     return NextResponse.json({
-      pdfs: pdfs
-        .filter((pdf) => pdf.approved !== false)
-        .map(toPublicPdfSummary),
+      pdfs: pdfs.map(toPublicPdfSummary),
     });
   } catch (error) {
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();

@@ -52,10 +52,7 @@ export default async function GenerationPage({
   
   if (!generation) notFound();
 
-  const { pdfs, unavailable: pdfsUnavailable } = await getApprovedPdfs();
-  const relatedPdfs = pdfs.filter(
-    (pdf) => pdf.generation === generation.id || pdf.generation === generation.slug
-  );
+  const { pdfs: relatedPdfs, unavailable: pdfsUnavailable } = await getApprovedPdfs(generation.id, generation.slug);
   const relatedGuides = diyGuides.filter((guide) => guide.generation === generation.id);
   const pageUrl = absoluteUrl(`/generation/${generation.slug}`);
   const generationJsonLd = {
@@ -238,10 +235,12 @@ export default async function GenerationPage({
   );
 }
 
-async function getApprovedPdfs() {
+async function getApprovedPdfs(generationId: string, generationSlug: string) {
   try {
-    const pdfs = (await getAllPdfs())
-      .filter((pdf) => pdf.approved !== false)
+    const pdfs = (await getAllPdfs({
+      filter: pdf => pdf.approved !== false && (pdf.generation === generationId || pdf.generation === generationSlug),
+      downloadLimit: 6,
+    }))
       .map(toPublicPdfSummary);
     return { pdfs, unavailable: false };
   } catch (error) {

@@ -1,3 +1,4 @@
+import { pdfBandwidthReport } from '@/data/pdfCatalog';
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { getAllPdfs, mutatePdfs, deletePdfDownloadCounter, deletePdfFile } from '@/data/pdfs';
@@ -25,9 +26,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
 
+    if (request.nextUrl.searchParams.get('report') === 'pdf-bandwidth') {
+      return NextResponse.json(await pdfBandwidthReport(), { headers: { 'Cache-Control': 'private, no-store' } });
+    }
+
     const [users, pdfs, guides, comments, feedback, announcement] = await Promise.all([
       getUsers(),
-      getAllPdfs(),
+      getAllPdfs({ withDownloads: false }),
       getUserGuides(),
       getComments(),
       getFeedback(),

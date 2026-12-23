@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
     }
 
     const pdfs = !type || type === 'pdf'
-      ? (await getAllPdfs({ withDownloads: false })).filter((pdf) => pdf.approved !== false && fits(pdf))
+      ? (await getAllPdfs({ withDownloads: false, withSearchText: true })).filter((pdf) => pdf.approved !== false && fits(pdf))
       : [];
     // Keep generation records for one file together so its body is fetched once.
     const byFile = new Map<string, PdfDocument[]>();

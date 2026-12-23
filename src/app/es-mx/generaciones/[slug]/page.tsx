@@ -207,8 +207,10 @@ export default async function SpanishGenerationPage({ params }: { params: Promis
 
 async function getApprovedPdfs(generationId: string, generationSlug: string) {
   try {
-    const pdfs = (await getAllPdfs())
-      .filter((pdf) => pdf.approved !== false && (pdf.generation === generationId || pdf.generation === generationSlug))
+    const pdfs = (await getAllPdfs({
+      filter: pdf => pdf.approved !== false && (pdf.generation === generationId || pdf.generation === generationSlug),
+      downloadLimit: 6,
+    }))
       .map(toPublicPdfSummary);
     return { pdfs, unavailable: false };
   } catch (error) {

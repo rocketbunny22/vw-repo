@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getApprovedPdfByFilename, getPdfFile, getPublicPdfFile, incrementPdfDownloads } from '@/data/pdfs';
+import { getApprovedPdfByFilename, readApprovedFile, getPublicPdfFile, incrementPdfDownloads } from '@/data/pdfs';
 import { consumeRateLimit, isRedisUnavailableError, redisUnavailableResponse } from '@/lib/redis';
 import { requestClientIdentifier } from '@/lib/validation';
 import { isSafePdfFilename } from '@/lib/pdfAccess';
@@ -34,7 +34,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: 'PDF not found' }, { status: 404 });
     }
 
-    const fileBuffer = await getPdfFile(filename);
+    const fileBuffer = await readApprovedFile(pdf);
 
     if (!fileBuffer) {
       return NextResponse.json({ error: 'PDF not found' }, { status: 404 });

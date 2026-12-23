@@ -6,6 +6,7 @@ import { generations } from '@/data/generations';
 import { useLanguage } from '@/components/LanguageProvider';
 import { localizedPath } from '@/lib/localization';
 import { MAX_ANNOUNCEMENT_LENGTH } from '@/lib/announcement';
+import PdfBandwidth from '@/components/PdfBandwidth';
 import AnnouncementBar from '@/components/AnnouncementBar';
 import type { SiteAnnouncement } from '@/types';
 
@@ -838,6 +839,7 @@ export default function AdminPage() {
 
           {activeTab === 'tools' && (
             <div className="space-y-6">
+              <PdfBandwidth />
               <section className="rounded-xl border border-vw-line bg-vw-paper p-6 shadow-[0_10px_28px_rgba(55,42,28,0.06)]">
                 <div className="mb-4 flex flex-wrap items-center gap-3">
                   <h2 className="text-xl font-bold text-vw-blue">Site announcement</h2>
