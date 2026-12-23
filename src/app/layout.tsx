@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Script from "next/script";
 import "./globals.css";
 import { SelectedVehicleProvider } from "@/components/SelectedVehicleProvider";
 import Navbar from "@/components/Navbar";
@@ -126,6 +127,16 @@ export default async function RootLayout({
             </SelectedVehicleProvider>
           </AuthProvider>
         </LanguageProvider>
+        {requestHeaders.get('x-vw-has-token') !== '1' && (
+          <>
+            <Script id="google-tag-init">{`
+              window.dataLayer = window.dataLayer || [];
+              function gtag(){dataLayer.push(arguments);}
+              gtag('js', new Date());
+            `}</Script>
+            <Script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K2PZVSJT" />
+          </>
+        )}
         <Analytics />
       </body>
     </html>

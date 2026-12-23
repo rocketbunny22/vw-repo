@@ -10,11 +10,11 @@ const nextConfig: NextConfig = {
   async headers() {
     const contentSecurityPolicy = [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' https://*.vercel-insights.com",
+      "script-src 'self' 'unsafe-inline' https://*.vercel-insights.com https://www.googletagmanager.com",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
+      "img-src 'self' data: blob: https://www.googletagmanager.com https://*.google-analytics.com",
       "font-src 'self' data:",
-      "connect-src 'self' https://*.vercel-insights.com https://*.vercel-analytics.com",
+      "connect-src 'self' https://*.vercel-insights.com https://*.vercel-analytics.com https://www.googletagmanager.com https://www.google.com https://*.google-analytics.com",
       "frame-src 'self' blob:",
       "object-src 'none'",
       "base-uri 'self'",
