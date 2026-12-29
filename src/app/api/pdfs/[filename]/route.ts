@@ -1,3 +1,5 @@
+import { PdfStorageError } from '@/lib/pdfR2';
+import { pdfStorageUnavailable } from '@/lib/pdfAccess';
 import { NextRequest, NextResponse } from 'next/server';
 import { getApprovedPdfByFilename, readApprovedFile, getPublicPdfFile, incrementPdfDownloads } from '@/data/pdfs';
 import { consumeRateLimit, isRedisUnavailableError, redisUnavailableResponse } from '@/lib/redis';
@@ -43,8 +45,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (view !== 'true') {
       try {
         await incrementPdfDownloads(pdf.id);
-      } catch (err) {
-        console.error('Failed to track download:', err);
+      } catch {
+        console.warn('PDF counter update unavailable');
       }
     }
 
@@ -57,12 +59,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       headers: {
         'Content-Type': 'application/pdf',
         'Content-Disposition': `${disposition}; filename="${downloadName}"`,
-        ...(view === 'true' ? { 'Cache-Control': 'private, no-store' } : {}),
+        'Cache-Control': 'private, no-store',
         'Link': `<${absoluteUrl(pdfManualPath(pdf))}>; rel="canonical"`,
         'X-Content-Type-Options': 'nosniff',
       },
     });
   } catch (error) {
+    if (error instanceof PdfStorageError) return pdfStorageUnavailable();
     if (isRedisUnavailableError(error)) {
       const { filename } = await params;
       const legacyFile = await getPublicPdfFile(filename);

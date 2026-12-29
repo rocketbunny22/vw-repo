@@ -93,6 +93,9 @@ function parseMarkdownBlocks(content: string): MarkdownBlock[] {
       index += 1;
     }
 
+    // Incomplete Markdown such as an empty heading can match blockStartPattern
+    // without matching any of the complete blocks above. Always consume a line.
+    if (!paragraphLines.length) paragraphLines.push(lines[index++].trim());
     blocks.push({ type: 'paragraph', text: paragraphLines.join(' ') });
   }
 

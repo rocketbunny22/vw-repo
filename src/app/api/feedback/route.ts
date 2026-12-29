@@ -1,3 +1,4 @@
+import { recordWorkflow } from '@/lib/metrics';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getFeedback, mutateFeedback } from '@/data/moderation';
@@ -42,6 +43,7 @@ export async function POST(request: NextRequest) {
     };
 
     await mutateFeedback((items) => [...items, feedback]);
+    if (feedback.category === 'content') recordWorkflow('correction_received');
 
     return NextResponse.json({ success: true });
   } catch (error) {

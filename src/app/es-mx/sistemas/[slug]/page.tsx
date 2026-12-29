@@ -21,14 +21,16 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ gen?: string }>;
+  searchParams: Promise<{ gen?: string | string[] }>;
 }): Promise<Metadata> {
   const { slug } = await params;
   const { gen } = await searchParams;
+  if (Array.isArray(gen)) notFound();
   const englishSlug = englishSystemSlug(slug);
+  if (!Object.hasOwn(systemNamesEs, englishSlug)) notFound();
   const name = systemNamesEs[englishSlug];
-  if (!name) return { title: 'Sistema no encontrado', robots: { index: false, follow: false } };
   const generation = gen ? generations.find((item) => item.slug === englishGenerationSlug(gen)) : null;
+  if (gen && !generation?.systems.some((system) => system.slug === englishSlug)) notFound();
   const title = generation ? `${name} del Volkswagen ${generation.name}` : `${name} Volkswagen`;
 
   return createMetadata({
@@ -47,13 +49,14 @@ export default async function SpanishSystemPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ gen?: string }>;
+  searchParams: Promise<{ gen?: string | string[] }>;
 }) {
   const { slug } = await params;
   const { gen } = await searchParams;
+  if (Array.isArray(gen)) notFound();
   const englishSlug = englishSystemSlug(slug);
+  if (!Object.hasOwn(systemNamesEs, englishSlug)) notFound();
   const name = systemNamesEs[englishSlug];
-  if (!name) notFound();
   const canonicalSlug = systemSlugsEs[englishSlug] || englishSlug;
   if (slug !== canonicalSlug) {
     permanentRedirect(toSpanishPath(gen ? `/systems/${englishSlug}?gen=${englishGenerationSlug(gen)}` : `/systems/${englishSlug}`));
@@ -61,6 +64,7 @@ export default async function SpanishSystemPage({
 
   const availableGenerations = generations.filter((generation) => generation.systems.some((system) => system.slug === englishSlug));
   const selectedGeneration = gen ? availableGenerations.find((generation) => generation.slug === englishGenerationSlug(gen)) : null;
+  if (gen && !selectedGeneration) notFound();
   const systemInfo = selectedGeneration?.systems.find((system) => system.slug === englishSlug) || availableGenerations[0]?.systems.find((system) => system.slug === englishSlug);
   const pdfResult = selectedGeneration
     ? await getApprovedPdfs(selectedGeneration.id, englishSlug)
@@ -158,7 +162,7 @@ export default async function SpanishSystemPage({
               </Link>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {relatedPdfs.slice(0, 3).map((pdf) => (
+              {relatedPdfs.map((pdf) => (
                 <PdfCard key={pdf.id} pdf={pdf} />
               ))}
             </div>
@@ -242,9 +246,9 @@ async function getApprovedPdfs(generationId: string, systemSlug: string) {
   try {
     const pdfs = (await getAllPdfs({
       filter: pdf => pdf.approved !== false && pdf.generation === generationId && pdf.system === systemSlug,
-      downloadLimit: 6,
+      downloadLimit: 3,
     }))
-      .slice(0, 6)
+      .slice(0, 3)
       .map(toPublicPdfSummary);
     return { pdfs, unavailable: false };
   } catch (error) {

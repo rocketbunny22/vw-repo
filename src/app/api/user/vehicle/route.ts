@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       vehicle: auth.user.vehicle || null,
       vehiclePublic: auth.user.vehiclePublic === true,
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();
     console.error('Vehicle load error:', error);

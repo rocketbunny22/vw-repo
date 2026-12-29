@@ -1,7 +1,9 @@
 import { NextRequest } from 'next/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import nextConfig from '../next.config';
 import { proxy } from '@/proxy';
+
+vi.mock('server-only', () => ({}));
 
 describe('Google Tag Manager', () => {
   it.each([
@@ -9,8 +11,8 @@ describe('Google Tag Manager', () => {
     ['/es-mx', '0'],
     ['/reset-password?token=example', '1'],
     ['/es-mx/restablecer-contrasena?token=example', '1'],
-  ])('flags token-bearing requests for the layout on %s', (path, expected) => {
-    const response = proxy(new NextRequest(new URL(path, 'https://www.vwrepo.com')));
+  ])('flags token-bearing requests for the layout on %s', async (path, expected) => {
+    const response = await proxy(new NextRequest(new URL(path, 'https://www.vwrepo.com')));
     expect(response.headers.get('x-middleware-request-x-vw-has-token')).toBe(expected);
   });
 
@@ -24,4 +26,16 @@ describe('Google Tag Manager', () => {
     expect(csp?.split('; ').find(rule => rule.startsWith('connect-src ')))
       .toContain('https://*.google-analytics.com');
   });
+});
+
+it('allows public analytics without query strings, tokens or private paths', async () => {
+  const { publicPageEvent } = await import('@/lib/metrics');
+  const page = (path: string) => publicPageEvent({ type: 'pageview', url: 'https://www.vwrepo.com' + path });
+  expect(page('/search?q=private#other')?.url).toBe('https://www.vwrepo.com/search');
+  expect(page('/es-mx/buscar?q=private')?.url).toBe('https://www.vwrepo.com/es-mx/buscar');
+  for (const path of ['/search?q=private', '/?token=secret', '/users/test', '/admin', '/submit-guide', '/es-mx/mi-vw']) {
+    if (!path.startsWith('/search')) expect(page(path)).toBeNull();
+    const response = await proxy(new NextRequest('https://www.vwrepo.com' + path));
+    expect(response.headers.get('x-middleware-request-x-vw-public-tag')).toBe('0');
+  }
 });

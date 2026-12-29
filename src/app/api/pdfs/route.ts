@@ -1,8 +1,12 @@
+import { recordWorkflow } from '@/lib/metrics';
+import { PdfStorageError } from '@/lib/pdfR2';
+import { pdfStorageUnavailable } from '@/lib/pdfAccess';
+import { libraryPage } from '@/data/library';
+import { libraryQuery } from '@/app/library/libraryCatalog';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { PdfDocument } from '@/types';
-import { deletePdfFile, getAllPdfs, mutatePdfs, savePdfFile, savePdfSearchText } from '@/data/pdfs';
-import { extractPdfText } from '@/lib/pdfText';
+import { getAllPdfs, mutatePdfs, savePdfFile } from '@/data/pdfs';
 import { toPublicPdfSummary } from '@/lib/publicSummaries';
 import { authenticateRequest } from '@/lib/auth';
 import { consumeRateLimits, isRedisUnavailableError, redisUnavailableResponse } from '@/lib/redis';
@@ -12,9 +16,15 @@ import { rejectUntrustedMutation } from '@/lib/requestSecurity';
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const pdfs = await getAllPdfs({ filter: pdf => pdf.approved !== false });
+    const params = request.nextUrl.searchParams;
+    if (params.get('view') === 'library') {
+      const result = await libraryPage(libraryQuery(params));
+      return result ? NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } }) : redisUnavailableResponse();
+    }
+    const metadata = params.get('view') === 'metadata';
+    const pdfs = await getAllPdfs({ filter: pdf => pdf.approved !== false, withDownloads: !metadata });
     return NextResponse.json({
       pdfs: pdfs.map(toPublicPdfSummary),
     });
@@ -57,7 +67,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Request body is too large' }, { status: 413 });
     }
 
-    const formData = await request.formData();
+    const formData = await request.formData().catch(() => null);
+    if (!formData || formData.getAll('file').length !== 1) {
+      return NextResponse.json({ error: 'Submit one PDF' }, { status: 400 });
+    }
     const file = formData.get('file') as File | null;
     const generationValues = formData.getAll('generation');
     const generations = [...new Set(generationValues.filter((value): value is string => typeof value === 'string'))];
@@ -104,12 +117,19 @@ export async function POST(request: NextRequest) {
 
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
-    if (!hasPdfMagicBytes(buffer)) {
+    if (!hasPdfMagicBytes(buffer) || !/%%EOF\s*$/.test(buffer.subarray(-1024).toString('latin1'))) {
       return NextResponse.json({ error: 'The uploaded file is not a valid PDF' }, { status: 400 });
     }
 
-    const extraction = await extractPdfText(buffer);
-    const searchText = 'text' in extraction ? extraction.text : '';
+    const rights = formData.get('rights');
+    const credit = boundedString(formData.get('credit'), 160);
+    const evidence = boundedString(formData.get('evidence'), 500, false);
+    if (!credit || (rights !== 'original' && rights !== 'permission')
+      || (rights === 'permission' && (!evidence || evidence.length < 10))) {
+      return NextResponse.json({ error: 'Document credit and publication rights are required' }, { status: 400 });
+    }
+    // Never parse a new upload on the request thread, even for administrators.
+    const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const filename = `${crypto.randomUUID()}.pdf`;
     const now = new Date().toISOString();
     const created: PdfDocument[] = generations.map((generation) => ({
@@ -122,34 +142,25 @@ export async function POST(request: NextRequest) {
         system,
         title,
         description,
-        searchTextExtractedAt: searchText ? now : undefined,
+        provenance: { rights, credit, evidence: rights === 'permission' ? evidence || undefined : undefined, attestedAt: now, sha256 },
         uploadedAt: now,
         fileSize: buffer.length,
         url: `/api/pdfs/${filename}`,
         uploadedBy: auth.user.username,
         uploadedById: auth.user.id,
         downloads: 0,
-        approved: auth.user.role === 'admin',
-        reviewedAt: auth.user.role === 'admin' ? now : undefined,
-        reviewedBy: auth.user.role === 'admin' ? auth.user.username : undefined,
+        approved: false,
       }));
 
-    let metadataCommitted = false;
-    try {
-      await savePdfFile(filename, buffer);
-      if (searchText) await savePdfSearchText(filename, searchText);
-      const createdIds = new Set(created.map((pdf) => pdf.id));
-      await mutatePdfs((pdfs) => [
-        ...pdfs.filter((pdf) => !createdIds.has(pdf.id)),
-        ...created,
-      ]);
-      metadataCommitted = true;
-    } finally {
-      if (!metadataCommitted) await deletePdfFile(filename);
-    }
-
-    return NextResponse.json({ success: true, pdfs: created.map(toPublicPdfSummary) });
+    await savePdfFile(filename, buffer);
+    // A transport failure can follow a successful CAS. Leave uncertain writes
+    // private for reconciliation instead of deleting a potentially referenced file.
+    await mutatePdfs(pdfs => [...pdfs, ...created]);
+    recordWorkflow('pdf_submitted');
+    return NextResponse.json({ success: true, pdfs: created.map(toPublicPdfSummary) },
+      { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
+    if (error instanceof PdfStorageError) return pdfStorageUnavailable();
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();
     console.error('PDF upload error:', error);
     return NextResponse.json({ error: 'Failed to upload PDF' }, { status: 500 });

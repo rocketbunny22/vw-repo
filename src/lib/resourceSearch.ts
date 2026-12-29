@@ -1,3 +1,4 @@
+import { diagnosticCode } from '@/lib/diagnosticLookup';
 import { generations } from '@/data/generations';
 import { systemNamesEs, type SiteLocale } from '@/lib/localization';
 
@@ -38,10 +39,15 @@ const systemAliases: Record<string, string> = {
 // A generation is a constraint. Search the remaining words independently so
 // e.g. "Mk1 alternator" does not match every document mentioning Mk1.
 export function parseResourceQuery(input: string) {
+  const aliases = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii'];
+  input = input.replace(/\bmk[ -]?(v?i{1,3}|iv|v)\b/i, (original, roman: string) => {
+    const index = aliases.indexOf(roman.toLowerCase());
+    return index < 0 ? original : 'mk' + (index + 1);
+  });
   const match = input.match(generationPattern);
   const generation = match ? (match[2] ? 'mk' + match[2] : 'type' + match[3]) : '';
   const remaining = input.replace(generationPattern, '').trim();
-  const normalized = normalizeSearch(remaining);
+  const normalized = diagnosticCode(remaining)?.toLowerCase() || normalizeSearch(remaining);
   const systemWord = normalized.replace(/^sistema (de )?/, '').replace(/ system$/, '').replace(/ e interior$/, '');
   const system = Object.hasOwn(systemNames, systemWord) ? systemWord
     : Object.hasOwn(systemAliases, systemWord) ? systemAliases[systemWord] : '';

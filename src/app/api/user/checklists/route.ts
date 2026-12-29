@@ -29,13 +29,13 @@ export async function GET(request: NextRequest) {
     const auth = await authenticateRequest(request);
     if (!auth) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
-    const user = auth.users[auth.userIndex];
+    const user = auth.user;
     const progress = normalizeChecklists(user.checklists);
 
     return NextResponse.json({
       checklists: maintenanceChecklists,
       progress,
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();
     console.error('Checklist load error:', error);

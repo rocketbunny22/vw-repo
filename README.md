@@ -2,6 +2,8 @@
 
 VW Repo is a Next.js App Router application for Volkswagen repair manuals, technical PDFs, DIY guides, generation data, maintenance checklists, and user garage profiles.
 
+Start with [build status](docs/BUILD_STATUS.md) for the current work and [release checklist](docs/RELEASE_CHECKLIST.md) for a local demo using disposable data. [Architecture](docs/ARCHITECTURE.md), [Redis measurements](docs/COST_AND_CACHE.md), [content review](docs/CONTENT_POLICY.md) and the [incident runbook](docs/INCIDENT_RUNBOOK.md) cover operations.
+
 ## Local development
 
 Requirements: Node.js 22 or newer, npm, and an Upstash Redis database.
@@ -21,12 +23,16 @@ Run the same checks used by CI:
 npm audit --omit=dev
 npm test
 npm run lint
+npx next typegen && npx tsc --noEmit
 npm run build
+python -B scripts/preview-fixture.py --browser
 ```
+
+The last check requires the [local Python, Chromium and Redis setup](docs/RELEASE_CHECKLIST.md). Build with the fixture origin and disposable settings before running it.
 
 ## Storage and deployment
 
-Mutable data is Redis-only and returns a structured `503 REDIS_UNAVAILABLE` response during outages. Static Volkswagen taxonomy and starter guides remain in `src/data`. Legacy checked-in PDFs under `public/pdfs` remain readable during a Redis outage.
+Redis is authoritative for mutable records and is the default PDF byte store. Dependent APIs return a structured `503 REDIS_UNAVAILABLE` response during outages. Static Volkswagen taxonomy and starter guides remain in `src/data`. Legacy checked-in PDFs under `public/pdfs` remain readable during a Redis outage. New PDFs enter private quarantine. Approval requires an independently verified scan receipt. No scanner is configured by this change.
 
 Before deploying the concurrency changes, read [docs/redis-migration.md](docs/redis-migration.md). Account deletion behavior is documented in [docs/account-deletion.md](docs/account-deletion.md).
 

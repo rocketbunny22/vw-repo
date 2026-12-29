@@ -10,7 +10,7 @@ import { getPublicAnnouncement } from "@/data/announcement";
 import { isRedisUnavailableError } from "@/lib/redis";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { AuthProvider } from "@/components/AuthProvider";
-import { Analytics } from '@vercel/analytics/next';
+import PublicAnalytics from '@/components/PublicAnalytics';
 import {
   absoluteUrl,
   defaultDescription,
@@ -48,8 +48,6 @@ export const metadata: Metadata = {
     images: [
       {
         url: absoluteUrl('/images/mk1.jpg'),
-        width: 1200,
-        height: 630,
         alt: "Classic Volkswagen technical resource on VW Repo",
       },
     ],
@@ -127,7 +125,7 @@ export default async function RootLayout({
             </SelectedVehicleProvider>
           </AuthProvider>
         </LanguageProvider>
-        {requestHeaders.get('x-vw-has-token') !== '1' && (
+        {requestHeaders.get('x-vw-public-tag') === '1' && (
           <>
             <Script id="google-tag-init">{`
               window.dataLayer = window.dataLayer || [];
@@ -137,7 +135,7 @@ export default async function RootLayout({
             <Script async src="https://www.googletagmanager.com/gtm.js?id=GTM-K2PZVSJT" />
           </>
         )}
-        <Analytics />
+        <PublicAnalytics />
       </body>
     </html>
   );

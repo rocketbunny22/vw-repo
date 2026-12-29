@@ -11,11 +11,12 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
     "@napi-rs/canvas": "0.1.80",
     "@upstash/redis": "^1.38.3",
     "@vercel/analytics": "^2.0.1",
     "bcryptjs": "^3.0.3",
-    "next": "16.3.4",
+    "next": "16.4.6",
     "pdf-parse": "^2.4.5",
     "pdfjs-dist": "5.4.296",
     "react": "19.2.4",
@@ -29,7 +30,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.4",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.11"

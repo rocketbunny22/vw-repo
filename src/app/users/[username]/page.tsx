@@ -1,10 +1,11 @@
 import Link from 'next/link';
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { generations } from '@/data/generations';
 import { getAllPdfs } from '@/data/pdfs';
-import { getUserGuides } from '@/data/guides';
-import { getUsers } from '@/data/users';
+import { getApprovedUserGuides } from '@/data/publicCatalog';
+import { findPublicProfile } from '@/data/users';
 import { PdfCard } from '@/components/PdfViewer';
 import { toPublicGuideSummary, toPublicPdfSummary } from '@/lib/publicSummaries';
 import { createMetadata } from '@/lib/seo';
@@ -25,15 +26,26 @@ function getGenerationName(id?: string) {
   return generation?.name || id;
 }
 
+// React memoizes the public projection only for this render and its metadata.
+const getPublicProfile = cache(async (username: string) => {
+  const user = await findPublicProfile(username);
+  if (!user) return undefined;
+  return {
+    id: user.id,
+    username: user.username,
+    createdAt: user.createdAt,
+    vehicle: user.vehiclePublic === true ? user.vehicle : undefined,
+    profileLinks: user.profileLinks,
+  };
+});
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ username: string }>;
 }): Promise<Metadata> {
   const { username } = await params;
-  const decodedUsername = decodeURIComponent(username);
-  const users = await getUsers();
-  const user = users.find((item) => item.username.toLowerCase() === decodedUsername.toLowerCase());
+  const user = await getPublicProfile(username);
 
   if (!user) {
     return {
@@ -42,7 +54,7 @@ export async function generateMetadata({
     };
   }
 
-  const publicVehicle = user.vehiclePublic === true ? user.vehicle : undefined;
+  const publicVehicle = user.vehicle;
   const vehicleDescription = publicVehicle
     ? `${user.username} has a ${[
         publicVehicle.year,
@@ -55,6 +67,8 @@ export async function generateMetadata({
     title: `${user.username} VW Repo Profile`,
     description: vehicleDescription,
     path: `/users/${encodeURIComponent(user.username)}`,
+    robots: { index: false, follow: true },
+    includeLanguageAlternates: false,
   });
 }
 
@@ -64,25 +78,29 @@ export default async function PublicProfilePage({
   params: Promise<{ username: string }>;
 }) {
   const { username } = await params;
-  const decodedUsername = decodeURIComponent(username);
-  const users = await getUsers();
-  const user = users.find((item) => item.username.toLowerCase() === decodedUsername.toLowerCase());
+  const user = await getPublicProfile(username);
 
   if (!user) {
     notFound();
   }
 
-  const [guides, pdfs] = await Promise.all([getUserGuides(), getAllPdfs()]);
-  const submittedGuides = guides
-    .filter((guide) => guide.approved && (guide.authorId === user.id || guide.author === user.username))
+  const [guides, pdfs] = await Promise.all([
+    getApprovedUserGuides(),
+    getAllPdfs({
+      filter: (pdf) => pdf.approved !== false && (
+        pdf.uploadedById ? pdf.uploadedById === user.id : pdf.uploadedBy === user.username
+      ),
+    }),
+  ]);
+  const submittedGuides = (guides ?? [])
+    .filter((guide) => guide.authorId ? guide.authorId === user.id : guide.author === user.username)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .map(toPublicGuideSummary);
   const uploadedPdfs = pdfs
-    .filter((pdf) => pdf.approved !== false && (pdf.uploadedById === user.id || pdf.uploadedBy === user.username))
     .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime())
     .map(toPublicPdfSummary);
 
-  const vehicle = user.vehiclePublic === true ? user.vehicle : undefined;
+  const vehicle = user.vehicle;
   const profileLinks = user.profileLinks || {};
 
   return (
@@ -149,7 +167,7 @@ export default async function PublicProfilePage({
             </div>
             <div className="rounded-xl border border-vw-line bg-vw-paper p-5 shadow-[0_8px_24px_rgba(55,42,28,0.05)]">
               <div className="text-xs font-bold uppercase tracking-[0.14em] text-vw-muted">Submitted Guides</div>
-              <div className="mt-1 text-3xl font-bold text-vw-blue">{submittedGuides.length}</div>
+              <div className="mt-1 text-3xl font-bold text-vw-blue">{guides === null ? '—' : submittedGuides.length}</div>
             </div>
             <div className="rounded-xl border border-vw-line bg-vw-paper p-5 shadow-[0_8px_24px_rgba(55,42,28,0.05)]">
               <div className="text-xs font-bold uppercase tracking-[0.14em] text-vw-muted">Uploaded PDFs</div>
@@ -170,7 +188,7 @@ export default async function PublicProfilePage({
 
               {submittedGuides.length === 0 ? (
                 <div className="rounded-xl border border-vw-line bg-vw-paper p-6 text-vw-muted">
-                  No approved guides yet.
+                  {guides === null ? 'The guide list is temporarily unavailable.' : 'No approved guides yet.'}
                 </div>
               ) : (
                 <div className="grid gap-4">

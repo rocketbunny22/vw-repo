@@ -8,13 +8,14 @@ export async function generateMetadata({
   params: Promise<{ username: string }>;
 }): Promise<Metadata> {
   const { username } = await params;
-  const decodedUsername = decodeURIComponent(username);
 
   return createMetadata({
-    title: `Perfil de ${decodedUsername}`,
-    description: `Perfil público de ${decodedUsername} en VW Repo con guías, documentos y datos de Volkswagen aprobados.`,
-    path: `/es-mx/usuarios/${encodeURIComponent(decodedUsername)}`,
+    title: `Perfil de ${username}`,
+    description: `Perfil público de ${username} en VW Repo con guías, documentos y datos de Volkswagen aprobados.`,
+    path: `/es-mx/usuarios/${encodeURIComponent(username)}`,
     locale: 'es-MX',
+    robots: { index: false, follow: true },
+    includeLanguageAlternates: false,
   });
 }
 

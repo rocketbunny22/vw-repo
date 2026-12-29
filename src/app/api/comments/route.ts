@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { diyGuides } from '@/data/diyGuides';
+import { getUserGuides } from '@/data/guides';
 import { Comment } from '@/types';
 import { getComments, mutateComments } from '@/data/moderation';
 import { authenticateRequest } from '@/lib/auth';
@@ -8,18 +10,24 @@ import { boundedString, INPUT_LIMITS, readJsonObject, requestClientIdentifier } 
 import { rejectUntrustedMutation } from '@/lib/requestSecurity';
 import { toPublicComment } from '@/lib/publicSummaries';
 
+async function isPublished(id: string) {
+  if (diyGuides.some(guide => guide.id === id)) return true;
+  const guides = await getUserGuides({ publishedOnly: true });
+  return guides.some(guide => guide.id === id && guide.approved === true);
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const guideId = searchParams.get('guideId');
+    const guideId = boundedString(searchParams.get('guideId'), 100);
 
     if (!guideId) {
       return NextResponse.json({ error: 'guideId is required' }, { status: 400 });
     }
 
-    const allComments = await getComments();
-    const auth = await authenticateRequest(request);
-    const guideComments = allComments
+    if (!await isPublished(guideId)) return NextResponse.json({ error: 'Guide not found' }, { status: 404 });
+    const [thread, auth] = await Promise.all([getComments(guideId), authenticateRequest(request)]);
+    const guideComments = thread
       .filter((c) => c.guideId === guideId)
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
@@ -28,7 +36,7 @@ export async function GET(request: NextRequest) {
         ...toPublicComment(comment),
         canReport: Boolean(auth && auth.user.id !== comment.authorId),
       })),
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();
     console.error('Comment load error:', error);
@@ -97,6 +105,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'guideId and content are required' }, { status: 400 });
     }
 
+    if (!await isPublished(validGuideId)) return NextResponse.json({ error: 'Guide not found' }, { status: 404 });
     const comment: Comment = {
       id: crypto.randomUUID(),
       guideId: validGuideId,

@@ -48,11 +48,12 @@ function Preview({ pdf, close }: { pdf: PublicPdfSummary; close: () => void }) {
 interface ManualProps {
   pdf: PublicPdfSummary;
   grid: boolean;
+  countsAvailable: boolean;
   bookmarked: boolean;
   onBookmark: (saved: boolean) => void;
 }
 
-export default function LibraryManual({ pdf, grid, bookmarked, onBookmark }: ManualProps) {
+export default function LibraryManual({ pdf, grid, countsAvailable, bookmarked, onBookmark }: ManualProps) {
   const es = useLanguage().locale === 'es-MX';
   const [preview, setPreview] = useState(false);
   const system = systemName(pdf.system, es ? 'es-MX' : 'en');
@@ -70,6 +71,7 @@ export default function LibraryManual({ pdf, grid, bookmarked, onBookmark }: Man
         <h3 className="font-semibold text-vw-blue">
           <Link
             href={pdfManualPath(pdf)}
+            prefetch={false}
             className="[overflow-wrap:anywhere] after:absolute after:inset-0 group-hover:text-vw-link-blue group-hover:underline group-hover:underline-offset-3"
           >
             {pdf.title}
@@ -82,7 +84,7 @@ export default function LibraryManual({ pdf, grid, bookmarked, onBookmark }: Man
       </div>
       <div className={`flex shrink-0 items-center gap-1 text-sm text-vw-muted ${grid ? 'md:w-full md:flex-wrap md:justify-between md:border-t md:border-vw-line md:pt-3' : 'sm:gap-3'}`}>
         <div className={`text-xs ${grid ? 'hidden md:flex md:w-full md:justify-between' : 'hidden xl:block xl:w-32'}`}>
-          <div>{pdf.downloads || 0} {es ? 'descargas' : 'downloads'}</div>
+          {countsAvailable && <div>{pdf.downloads || 0} {es ? 'descargas' : 'downloads'}</div>}
           <time dateTime={pdf.uploadedAt}>{new Date(pdf.uploadedAt).toLocaleDateString(es ? 'es-MX' : 'en-US', { dateStyle: 'medium', timeZone: 'UTC' })}</time>
         </div>
         <button type="button" title={previewLabel} aria-label={`${previewLabel} — ${pdf.title}`} onClick={() => setPreview(true)} className="relative flex min-h-11 min-w-10 items-center justify-center gap-1.5 rounded-md font-semibold text-vw-blue hover:text-vw-link-blue hover:underline">

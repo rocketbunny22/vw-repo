@@ -1,5 +1,6 @@
 'use client';
 
+import { diagnosticCode } from '@/lib/diagnosticLookup';
 import ContributionPrompt from '@/components/ContributionPrompt';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -67,6 +68,8 @@ function BrowseLinks() {
 interface SearchResponse {
   results: SearchResult[];
   total?: number;
+  moreResults?: boolean;
+  moreFiles?: boolean;
 }
 
 function Results({ request, query, reset }: { request: string; query: string; reset: string }) {
@@ -98,6 +101,11 @@ function Results({ request, query, reset }: { request: string; query: string; re
     return () => controller.abort();
   }, [request, attempt]);
 
+  if (failure === 400) return (
+    <p role="alert">{es ? 'Revisa la búsqueda y los filtros.' : 'Check the query and filters.'}{' '}
+      <Link href={localizedPath('/search', locale)} className="underline">{es ? 'Limpiar' : 'Clear search'}</Link>
+    </p>
+  );
   if (failure) {
     return (
       <div role="alert" className="rounded-xl border border-vw-line bg-vw-paper p-5 text-vw-blue">
@@ -117,13 +125,34 @@ function Results({ request, query, reset }: { request: string; query: string; re
 
   if (!response) return <p role="status" className="text-vw-muted">{es ? 'Buscando…' : 'Searching…'}</p>;
   const { results, total = results.length } = response;
+  const params = new URLSearchParams(request);
+  const section = Number(params.get('window'));
+  const page = Number(params.get('page'));
+  function link(nextPage: number, nextSection: number) {
+    const next = new URLSearchParams(params);
+    next.delete('locale');
+    next.set('page', String(nextPage));
+    next.set('window', String(nextSection));
+    return localizedPath('/search', locale) + '?' + next;
+  }
+  const navigation = (
+    <nav className="my-5 flex flex-wrap gap-4" aria-label={es ? 'Más resultados' : 'More results'}>
+      {(section > 1 || page > 1) && <Link prefetch={false} className="btn-secondary" href={link(1, 1)}>{es ? 'Volver al inicio' : 'First results'}</Link>}
+      {page > 1 && <Link prefetch={false} className="btn-secondary" href={link(page - 1, section)}>{es ? 'Anterior' : 'Previous'}</Link>}
+      {response.moreResults && <Link className="btn-primary" prefetch={false} href={link(page + 1, section)}>{es ? 'Siguiente' : 'Next results'}</Link>}
+      {response.moreFiles && <Link className="btn-secondary" prefetch={false} href={link(1, section + 1)}>{es ? 'Buscar en más manuales' : 'Search remaining manuals'}</Link>}
+    </nav>
+  );
   if (!results.length) return (
     <div className="space-y-6">
       <div role="status">
-        <h2 className="text-2xl font-bold text-vw-blue">{es ? 'Sin coincidencias' : 'No matches found'}</h2>
+        <h2 className="text-2xl font-bold text-vw-blue">{response.moreFiles || section > 1 || page > 1
+          ? (es ? 'Sin resultados en este grupo' : 'No matches in this group')
+          : (es ? 'Sin coincidencias' : 'No matches found')}</h2>
         <p className="mt-1 text-vw-muted">{es ? 'Prueba con menos palabras o explora por sistema.' : 'Try fewer words or browse by system.'}</p>
         {reset && <Link className="mt-3 inline-block font-semibold text-vw-link-blue underline" href={reset}>{es ? 'Quitar filtros' : 'Clear filters'}</Link>}
       </div>
+      {navigation}
       <ContributionPrompt generation={generation || new URLSearchParams(request).get('gen') || undefined} system={system} />
       <BrowseLinks />
     </div>
@@ -131,7 +160,8 @@ function Results({ request, query, reset }: { request: string; query: string; re
   return (
     <>
       <p className="mb-3 text-sm text-vw-muted" role="status">
-        {total > results.length && (es ? 'Primeros ' + results.length + ' de ' : 'Top ' + results.length + ' of ')}
+        {(section > 1 || response.moreFiles) && (es ? 'Grupo ' : 'Group ') + section + ' · '}
+        {total > results.length && (es ? 'Página ' : 'Page ') + page + ' · '}
         {total} {es ? (total === 1 ? 'resultado' : 'resultados') : (total === 1 ? 'result' : 'results')}
       </p>
       <ul className="divide-y divide-vw-line overflow-hidden rounded-xl border border-vw-line bg-vw-paper">
@@ -158,6 +188,7 @@ function Results({ request, query, reset }: { request: string; query: string; re
           </li>
         ))}
       </ul>
+      {navigation}
     </>
   );
 }
@@ -179,7 +210,9 @@ function SearchContent() {
     if (selected) queryParams.set('gen', selected);
     return path + '?' + queryParams;
   };
-  const request = new URLSearchParams({ q: query, locale, type, gen }).toString();
+  const request = new URLSearchParams({ q: query, locale, type, gen,
+    page: params.get('page') || '1', window: params.get('window') || '1',
+  }).toString();
   const filterClass = 'inline-flex min-h-10 items-center justify-center rounded-full border border-vw-line bg-vw-paper px-3 text-sm font-semibold text-vw-blue hover:border-vw-gold';
   return (
     <>
@@ -222,6 +255,15 @@ function SearchContent() {
                   </Link>
                 )}
               </div>
+            )}
+            {diagnosticCode(remaining) && (
+              <p className="mb-4 text-sm text-vw-muted">
+                {es ? 'Un código por sí solo no confirma una avería. Verifica el modelo, año y motor.'
+                  : 'A code alone does not identify a failed part. Check the model, year and engine before using a resource.'}
+              </p>
+            )}
+            {generation && gen && generation !== gen && (
+              <p role="alert">{es ? 'Las generaciones no coinciden.' : 'The query and generation filter do not match.'}</p>
             )}
             <Results key={request} request={request} query={query} reset={type || gen ? url(query, '', '') : ''} />
           </>

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { correctionPath } from '@/lib/feedback';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { getApprovedPdf } from '@/data/publicCatalog';
 import BookmarkButton from '@/components/BookmarkButton';
@@ -12,6 +13,7 @@ import {
   breadcrumbJsonLd,
   createMetadata,
   jsonLd,
+  missingResourceMetadata,
   siteName,
   truncateDescription,
 } from '@/lib/seo';
@@ -56,13 +58,8 @@ export async function generateMetadata({
   const { id } = await params;
   const pdf = await getApprovedPdf(id);
 
-  if (pdf === null) return {};
-  if (!pdf) {
-    return {
-      title: 'Volkswagen Manual Not Found',
-      robots: { index: false, follow: false },
-    };
-  }
+  if (pdf === null) return missingResourceMetadata('Manual temporarily unavailable');
+  if (!pdf) return missingResourceMetadata('Volkswagen Manual Not Found');
 
   return createMetadata({
     title: manualTitle(pdf.title),
@@ -90,6 +87,9 @@ export default async function ManualPage({
   const system = generation?.systems.find((item) => item.slug === pdf.system || item.id === pdf.system);
   const models = [...new Set([pdf.model, ...(pdf.models || [])].filter((model): model is string => Boolean(model)))];
   const description = manualDescription(pdf);
+  const contributorPath = pdf.uploadedBy && pdf.uploadedBy !== 'Deleted user'
+    ? `/users/${encodeURIComponent(pdf.uploadedBy)}`
+    : undefined;
   const documentJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'DigitalDocument',
@@ -110,10 +110,10 @@ export default async function ManualPage({
       .filter(Boolean)
       .map((name) => ({ '@type': 'Thing', name })),
     ...(pdf.uploadedBy ? {
-      author: {
+      contributor: {
         '@type': 'Person',
         name: pdf.uploadedBy,
-        url: absoluteUrl(`/users/${encodeURIComponent(pdf.uploadedBy)}`),
+        ...(contributorPath ? { url: absoluteUrl(contributorPath) } : {}),
       },
     } : {}),
     publisher: {
@@ -198,13 +198,19 @@ export default async function ManualPage({
               <div><dt className="text-vw-muted">File size</dt><dd className="font-medium text-vw-dark">{formatFileSize(pdf.fileSize)}</dd></div>
               <div><dt className="text-vw-muted">Added</dt><dd className="font-medium text-vw-dark">{formatDate(pdf.uploadedAt)}</dd></div>
               <div><dt className="text-vw-muted">Original filename</dt><dd className="[overflow-wrap:anywhere] font-medium text-vw-dark">{pdf.originalName}</dd></div>
+              {pdf.provenance?.credit && <div><dt>Credit</dt><dd>{pdf.provenance.credit}</dd></div>}
               {pdf.uploadedBy && (
                 <div>
                   <dt className="text-vw-muted">Uploaded by</dt>
-                  <dd><Link href={`/users/${encodeURIComponent(pdf.uploadedBy)}`} className="font-medium text-vw-link-blue hover:underline">{pdf.uploadedBy}</Link></dd>
+                  <dd>{contributorPath ? (
+                    <Link href={contributorPath} className="font-medium text-vw-link-blue hover:underline">{pdf.uploadedBy}</Link>
+                  ) : pdf.uploadedBy}</dd>
                 </div>
               )}
             </dl>
+            <Link href={correctionPath(canonicalPath)} className="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-vw-link-blue underline underline-offset-4">
+              Report a correction or request removal
+            </Link>
           </aside>
         </div>
       </section>

@@ -12,3 +12,10 @@ export function findApprovedPdfMetadata(
   if (!isSafePdfFilename(filename)) return undefined;
   return pdfs.find((pdf) => pdf.filename === filename && pdf.approved !== false);
 }
+
+export function pdfStorageUnavailable() {
+  return Response.json(
+    { error: 'PDF storage temporarily unavailable', code: 'PDF_STORAGE_UNAVAILABLE' },
+    { status: 503, headers: { 'Retry-After': '30', 'Cache-Control': 'no-store' } },
+  );
+}

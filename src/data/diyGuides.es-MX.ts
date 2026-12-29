@@ -243,3 +243,9 @@ No arranques el motor si existe ruido severo o evidencia de que la distribución
     parts: ['Kit de cadenas', 'Guías', 'Tensores', 'Juntas y tornillería especificada'],
   },
 };
+
+// The two Mk3 articles currently describe different tasks. Keep both URLs
+// available, but don't advertise them as translations pending editorial review.
+export function hasEquivalentSpanishGuide(slug: string) {
+  return slug !== 'mk3-vr6-timing-belt' && Object.hasOwn(spanishGuideContent, slug);
+}

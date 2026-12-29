@@ -1,35 +1,29 @@
 import { PdfDocument } from '@/types';
 import path from 'path';
+import { pdfBucket, isR2Enabled, PdfStorageError } from '@/lib/pdfR2';
 import { measurePdfRead } from '@/lib/pdfReadMetrics';
+import { addCounts } from './pdfCounts';
 import { readPdfCatalog } from './pdfCatalog';
 import { ByteCache } from '@/lib/byteCache';
 import { readFile } from 'fs/promises';
-import { mutateJsonValue, runRedis } from '@/lib/redis';
+import { mutateJsonValue, RedisUnavailableError, runRedis } from '@/lib/redis';
 import { createHash } from 'node:crypto';
 
 const texts = new ByteCache<{ stamp: string; text: string }>(32 * 1024 * 1024, 900_000);
-const files = new ByteCache<{ id: string; buffer: Buffer }>(24 * 1024 * 1024, 600_000);
+const files = new ByteCache<{ id: string; digest?: string; buffer: Buffer }>(24 * 1024 * 1024, 600_000);
 
 export async function getAllPdfs(options: {
   withDownloads?: boolean;
   withSearchText?: boolean;
+  includePending?: boolean;
   downloadLimit?: number;
   filter?: (pdf: PdfDocument) => boolean;
 } = {}): Promise<PdfDocument[]> {
-  const catalog = await readPdfCatalog(options.withSearchText === true);
+  const catalog = await readPdfCatalog(options.withSearchText === true, options.includePending);
   const pdfs = options.filter ? catalog.filter(options.filter) : catalog;
   if (!pdfs.length || options.withDownloads === false) return pdfs;
 
-  const counted = pdfs.slice(0, options.downloadLimit);
-  if (!counted.length) return pdfs;
-  const counters = await runRedis((redis) => redis.mget<Array<number | null>>(
-    ...counted.map((pdf) => `pdf:downloads:${pdf.id}`),
-  ));
-  measurePdfRead('counters', counters);
-  return pdfs.map((pdf, index) => ({
-    ...pdf,
-    downloads: (pdf.downloads || 0) + Number(counters[index] || 0),
-  }));
+  return addCounts(pdfs, options.downloadLimit);
 }
 
 const FIND_APPROVED_PDF_SCRIPT = `
@@ -37,7 +31,12 @@ local value = redis.call('GET', KEYS[1])
 if not value then return nil end
 local pdfs = cjson.decode(value)
 for _, pdf in ipairs(pdfs) do
-  if pdf[ARGV[1]] == ARGV[2] and pdf.approved ~= false then
+  if pdf[ARGV[1]] == ARGV[2] and (pdf.approved == true or (pdf.approved == nil and pdf.provenance == nil)) then
+    if type(pdf.models) == 'table' and #pdf.models == 0 then pdf.models = nil end
+    if pdf.provenance then
+      pdf.provenance.evidence = nil
+      pdf.provenance.scan = nil
+    end
     pdf.searchText = nil
     return cjson.encode(pdf)
   end
@@ -99,23 +98,96 @@ return missing`,
   return new Set(missing);
 }
 
-export async function getPdfSearchTexts(pdfs: PdfDocument[]): Promise<Map<string, string>> {
+// The metadata snapshot marks inline bodies with their collection version.
+// Legacy rows sharing a filename may have different bodies, so select by ID.
+type SearchRow = PdfDocument & { inlineVersion?: string | number };
+const inline = new ByteCache<string>(8 * 1024 * 1024, 300_000);
+
+export async function loadLegacyTexts(batch: SearchRow[]): Promise<PdfDocument[]> {
+  const found = new Map<string, string>();
+  const legacy = batch.filter(pdf => pdf.approved !== false && pdf.inlineVersion != null);
+  if (!legacy.length) return batch;
+  const version = String(legacy[0].inlineVersion);
+  const missing = legacy.filter(pdf => {
+    const text = inline.get(version + ':' + pdf.id);
+    if (text) found.set(pdf.id, text);
+    return !text;
+  });
+  for (let start = 0; start < missing.length; start += 8) {
+    const ids = missing.slice(start, start + 8).map(pdf => pdf.id);
+    const rows = await runRedis(redis => redis.evalRo<string[], Array<[string, string]> | null>(`
+      if (redis.call('GET', KEYS[2]) or '0') ~= ARGV[1] then return nil end
+      local wanted, result = {}, {}
+      for i = 2, #ARGV do wanted[ARGV[i]] = true end
+      for _, pdf in ipairs(cjson.decode(redis.call('GET', KEYS[1]) or '[]')) do
+        if wanted[pdf.id] and pdf.approved ~= false and type(pdf.searchText) == 'string' then
+          table.insert(result, {cjson.encode(pdf.id), cjson.encode(pdf.searchText)})
+        end
+      end
+      return result
+    `, ['pdfs', 'pdfs:version'], [version, ...ids]));
+    if (!rows || rows.length !== ids.length) throw new RedisUnavailableError('PDF catalog changed');
+    measurePdfRead('search', rows);
+    for (const [id, text] of rows) {
+      found.set(id, text);
+      inline.set(version + ':' + id, text, text.length * 2);
+    }
+  }
+  return batch.map(pdf => found.has(pdf.id) ? { ...pdf, searchText: found.get(pdf.id) } : pdf);
+}
+
+// Avoid transferring definite non-matches on large, cold searches. JSON
+// escapes and non-ASCII bodies need the full JS Unicode normalization path.
+// Terms are bound arguments, never Lua patterns. 0 means a proven miss,
+// nil means no key. Only the former can be reused for this extraction stamp.
+const CANDIDATES = String.raw`
+  local results = {}
+  for i, key in ipairs(KEYS) do
+    local raw = redis.call('GET', key)
+    local result = false
+    if raw then
+      result = 0
+      if string.find(raw, '[\128-\255]') or string.find(raw, '\\u', 1, true) then
+        result = raw
+      else
+        local lower = string.lower(raw)
+        for _, term in ipairs(ARGV) do
+          if string.find(lower, term, 1, true) then result = raw break end
+        end
+      end
+    end
+    results[i] = result
+  end
+  return results
+`;
+const nonMatches = new ByteCache<string>(256 * 1024, 300_000);
+
+export async function getPdfSearchTexts(pdfs: PdfDocument[], terms?: string[]): Promise<Map<string, string>> {
   const result = new Map<string, string>();
   const missing = new Map<string, string>();
+  const fingerprint = terms?.length ? createHash('sha256').update(terms.join(' ')).digest('hex') : null;
+  const missKey = (filename: string) => fingerprint + ':' + filename;
   for (const pdf of pdfs) {
     if (pdf.approved === false || !pdf.searchTextExtractedAt || pdf.searchText) continue;
     const cached = texts.get(pdf.filename);
     if (cached?.stamp === pdf.searchTextExtractedAt) result.set(pdf.filename, cached.text);
-    else missing.set(pdf.filename, pdf.searchTextExtractedAt);
+    else if (!fingerprint || nonMatches.get(missKey(pdf.filename)) !== pdf.searchTextExtractedAt) {
+      missing.set(pdf.filename, pdf.searchTextExtractedAt);
+    }
   }
   if (!missing.size) return result;
   const filenames = [...missing.keys()];
-  const values = await runRedis(redis => redis.mget<Array<string | null>>(
-    ...filenames.map(filename => 'pdf:search:' + filename),
-  ));
+  const keys = filenames.map(filename => 'pdf:search:' + filename);
+  const values = fingerprint && terms
+    ? await runRedis(redis => redis.evalRo<string[], Array<string | null | 0>>(CANDIDATES, keys, terms))
+    : await runRedis(redis => redis.mget<Array<string | null>>(...keys));
   measurePdfRead('search', values);
   filenames.forEach((filename, index) => {
     const text = values[index];
+    if (text === 0 && fingerprint) {
+      const key = missKey(filename);
+      nonMatches.set(key, missing.get(filename)!, key.length * 2 + 64);
+    }
     if (typeof text !== 'string') return;
     result.set(filename, text);
     texts.set(filename, { stamp: missing.get(filename)!, text }, text.length * 2);
@@ -128,12 +200,21 @@ export async function mutatePdfs(updater: (pdfs: PdfDocument[]) => PdfDocument[]
 }
 
 export async function savePdfFile(filename: string, buffer: Buffer): Promise<void> {
-  await runRedis((redis) => redis.set(`pdf:${filename}`, buffer.toString('base64')));
+  if (isR2Enabled()) {
+    await pdfBucket().write(filename, buffer);
+  } else {
+    await runRedis((redis) => redis.set(`pdf:${filename}`, buffer.toString('base64')));
+  }
   files.delete(filename);
 }
 
 export async function getPdfFile(filename: string): Promise<Buffer | null> {
   if (!isSafePdfFilename(filename)) return null;
+
+  if (isR2Enabled()) {
+    const object = await pdfBucket().read(filename);
+    if (object) return object;
+  }
 
   const pdfData = await runRedis((redis) => redis.get<string>(`pdf:${filename}`));
   measurePdfRead('file', pdfData);
@@ -147,15 +228,21 @@ export async function getPdfFile(filename: string): Promise<Buffer | null> {
 // Uploads use immutable UUID filenames. Only reuse bytes after the route
 // has checked the current approval record and enforced its rate limit.
 export async function readApprovedFile(pdf: PdfDocument): Promise<Buffer | null> {
-  if (pdf.approved === false) return null;
+  if (pdf.approved === false || (pdf.provenance && pdf.approved !== true)) return null;
+  const digest = pdf.provenance?.sha256;
+  if (pdf.provenance && !digest) throw new PdfStorageError();
   const cached = files.get(pdf.filename);
-  if (cached?.id === pdf.id) return cached.buffer;
+  if (cached?.id === pdf.id && cached.digest === digest) return cached.buffer;
   const buffer = await getPdfFile(pdf.filename);
-  if (buffer) files.set(pdf.filename, { id: pdf.id, buffer }, buffer.length);
+  if (buffer) {
+    if (digest && createHash('sha256').update(buffer).digest('hex') !== digest) throw new PdfStorageError();
+    files.set(pdf.filename, { id: pdf.id, digest, buffer }, buffer.length);
+  }
   return buffer;
 }
 
 export async function deletePdfFile(filename: string): Promise<void> {
+  if (isR2Enabled()) await pdfBucket().remove(filename);
   await runRedis((redis) => redis.del(`pdf:${filename}`, `pdf:search:${filename}`));
   files.delete(filename);
   texts.delete(filename);

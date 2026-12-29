@@ -129,7 +129,7 @@ function AccountGarage({ user }: { user: User }) {
         const [bookmarkResponse, checklistResponse, pdfResponse, onboardingResponse] = await Promise.all([
           fetch('/api/user/bookmarks'),
           fetch('/api/user/checklists'),
-          fetch('/api/pdfs'),
+          fetch('/api/pdfs?view=metadata'),
           fetch('/api/user/onboarding'),
         ]);
 

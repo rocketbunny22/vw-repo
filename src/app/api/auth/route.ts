@@ -1,8 +1,10 @@
+import { PdfStorageError } from '@/lib/pdfR2';
+import { pdfStorageUnavailable } from '@/lib/pdfAccess';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { Resend } from 'resend';
-import { getUsers, mutateUsers } from '@/data/users';
+import { findUserByEmail, mutateUsers } from '@/data/users';
 import {
   authenticateRequest,
   clearSessionCookie,
@@ -178,7 +180,7 @@ export async function POST(request: NextRequest) {
         { key: `login:client:${requestClientIdentifier(request)}`, limit: 30, windowSeconds: 15 * 60 },
       ]);
       if (!rateLimit.allowed) return rateLimitResponse('Too many login attempts. Try again later.', rateLimit.retryAfter);
-      const user = (await getUsers()).find((item) => item.email.toLowerCase() === email);
+      const user = await findUserByEmail(email);
       if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
         return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
       }
@@ -290,7 +292,7 @@ export async function POST(request: NextRequest) {
         { key: `reset:client:${requestClientIdentifier(request)}`, limit: 10, windowSeconds: 60 * 60 },
       ]);
       if (!rateLimit.allowed) return rateLimitResponse('Too many reset requests. Try again later.', rateLimit.retryAfter);
-      const user = (await getUsers()).find((item) => item.email.toLowerCase() === email);
+      const user = await findUserByEmail(email);
       if (user) {
         const token = createPasswordResetToken();
         await storePasswordResetToken(email, token);
@@ -321,6 +323,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
   } catch (error) {
+    if (error instanceof PdfStorageError) return pdfStorageUnavailable();
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();
     console.error('Auth error:', error);
     return NextResponse.json({ error: 'Authentication failed' }, { status: 500 });

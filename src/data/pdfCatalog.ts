@@ -1,49 +1,82 @@
 import type { PdfDocument } from '@/types';
 import { measurePdfRead } from '@/lib/pdfReadMetrics';
-import { runRedis } from '@/lib/redis';
+import { RedisUnavailableError, runRedis } from '@/lib/redis';
 
-// Read version and data atomically. Strip legacy inline bodies inside Redis even
-// on cold page loads. Only search and backfill need the pre-migration content.
+// Only public metadata is retained between requests. Admin review and
+// backfill get separate, uncached snapshots of the authoritative collection.
 const SNAPSHOT = `
 local version = redis.call('GET', KEYS[2]) or '0'
 local value = redis.call('GET', KEYS[1]) or '[]'
-if ARGV[1] == 'metadata' and string.find(value, '"searchText"', 1, true) then
-  local records = cjson.decode(value)
-  for _, pdf in ipairs(records) do
-    pdf.searchText = nil
-    if type(pdf.models) == 'table' and #pdf.models == 0 then pdf.models = nil end
+if ARGV[1] ~= 'full' then
+  if not string.find(value, '^%s*%[') then return redis.error_reply('Invalid PDF catalog') end
+  local visible = {}
+  for _, pdf in ipairs(cjson.decode(value)) do
+    if ARGV[1] == 'admin' or pdf.approved == true or (pdf.approved == nil and pdf.provenance == nil) then
+      if ARGV[1] == 'metadata' then
+        pdf.provenance = nil
+        pdf.reviewedBy = nil
+        if type(pdf.searchText) == 'string' and #pdf.searchText > 0 then
+          pdf.inlineVersion = version
+        end
+      end
+      pdf.searchText = nil
+      if type(pdf.models) == 'table' and #pdf.models == 0 then pdf.models = nil end
+      table.insert(visible, pdf)
+    end
   end
-  value = cjson.encode(records)
+  value = #visible == 0 and '[]' or cjson.encode(visible)
 end
 return {version, value}
 `;
 
 type Snapshot = { version: number; records: PdfDocument[]; expires: number };
-const snapshots = new Map<string, Snapshot>();
+let snapshot: Snapshot | undefined;
+let filling: Promise<PdfDocument[]> | undefined;
 
-export async function readPdfCatalog(includeText: boolean): Promise<PdfDocument[]> {
-  const mode = includeText ? 'full' : 'metadata';
-  const cached = snapshots.get(mode);
+export async function readPdfCatalog(includeText: boolean, admin = false): Promise<PdfDocument[]> {
+  if (includeText || admin) return loadSnapshot(includeText ? 'full' : 'admin');
+  // A concurrent caller may join a cold fill only after checking its version.
+  if (filling) await filling;
+  const cached = snapshot;
   if (cached && cached.expires > Date.now()) {
-    // Never rely on a TTL alone for approval, deletion or author changes.
     const version = await runRedis(redis => redis.get<number>('pdfs:version'));
     measurePdfRead('version', version);
     if (Number(version ?? 0) === cached.version) return cached.records;
   }
+  if (filling) return readPdfCatalog(false);
+  filling = loadSnapshot('metadata');
+  try {
+    return await filling;
+  } finally {
+    filling = undefined;
+  }
+}
+
+async function loadSnapshot(mode: 'metadata' | 'admin' | 'full') {
   const [version, value] = await runRedis(redis =>
     redis.evalRo<string[], [number, PdfDocument[] | string]>(SNAPSHOT, ['pdfs', 'pdfs:version'], [mode])
   );
-  measurePdfRead(mode, value);
-  const records = typeof value === 'string' ? JSON.parse(value) as PdfDocument[] : value;
-  if (!Array.isArray(records)) throw new Error('Invalid PDF catalog');
-  snapshots.set(mode, { version: Number(version), records, expires: Date.now() + 300_000 });
+  measurePdfRead(mode === 'full' ? 'full' : 'metadata', value);
+  let records: PdfDocument[];
+  try {
+    records = typeof value === 'string' ? JSON.parse(value) : value;
+    if (!Number.isSafeInteger(Number(version)) || !Array.isArray(records)
+      || records.some(pdf => !pdf || typeof pdf.id !== 'string' || typeof pdf.filename !== 'string'
+        || typeof pdf.title !== 'string' || (pdf.models != null && !Array.isArray(pdf.models))
+        || (pdf.approved !== undefined && typeof pdf.approved !== 'boolean'))) {
+      throw new Error();
+    }
+  } catch {
+    throw new RedisUnavailableError('Invalid PDF catalog');
+  }
+  if (mode === 'metadata') snapshot = { version: Number(version), records, expires: Date.now() + 300_000 };
   return records;
 }
 
 // Admin diagnostic only. STRLEN reports stored bytes without moving file content
 // over the network. Pass every key explicitly and count shared files once.
 export async function pdfBandwidthReport() {
-  const records = await readPdfCatalog(false);
+  const records = await readPdfCatalog(false, true);
   const files = [...new Set(records.map(pdf => pdf.filename))];
   const [catalogBytes, inlineRecords, fileBytes, textBytes] = await runRedis(redis =>
     redis.evalRo<[], [number, number, number, number]>(`

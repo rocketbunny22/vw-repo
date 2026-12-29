@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { diyGuides } from '@/data/diyGuides';
-import { spanishGuideContent } from '@/data/diyGuides.es-MX';
+import { hasEquivalentSpanishGuide } from '@/data/diyGuides.es-MX';
 import { generations } from '@/data/generations';
 import { getApprovedGuide } from '@/data/publicCatalog';
 import CatalogUnavailable from '@/components/CatalogUnavailable';
@@ -10,7 +10,7 @@ import CommentsSection from '@/components/CommentsSection';
 import GuideHeader from '@/app/guides/GuideHeader';
 import GuideReader from '@/app/guides/GuideReader';
 import { splitGuide } from '@/app/guides/guideSteps';
-import { absoluteUrl, breadcrumbJsonLd, createMetadata, jsonLd, siteName, truncateDescription } from '@/lib/seo';
+import { absoluteUrl, breadcrumbJsonLd, createMetadata, jsonLd, missingResourceMetadata, siteName, truncateDescription } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,18 +32,13 @@ export async function generateMetadata({
   const { slug } = await params;
   const guide = await getApprovedGuide(slug);
 
-  if (guide === null) return {};
-  if (!guide) {
-    return {
-      title: 'DIY Guide Not Found',
-      robots: { index: false, follow: false },
-    };
-  }
+  if (guide === null) return missingResourceMetadata('Guide temporarily unavailable');
+  if (!guide) return missingResourceMetadata('DIY Guide Not Found');
 
   const gen = generations.find((generation) => generation.id === guide.generation);
   const sys = systemsList.find((system) => system.id === guide.system);
   const description = truncateDescription(
-    `${guide.title}: step-by-step Volkswagen DIY guide for ${gen?.name || 'VW'} ${sys?.name || 'maintenance'} with tools, parts, difficulty, and time estimate.`
+    `${guide.title}. Volkswagen ${gen?.name || ''} ${sys?.name.toLowerCase() || 'maintenance'} guide by ${guide.author}.`
   );
 
   return createMetadata({
@@ -52,7 +47,7 @@ export async function generateMetadata({
     path: `/guides/${guide.slug}`,
     image: gen?.image,
     type: 'article',
-    includeLanguageAlternates: Boolean(spanishGuideContent[guide.slug]),
+    includeLanguageAlternates: hasEquivalentSpanishGuide(guide.slug),
   });
 }
 
@@ -143,7 +138,7 @@ export default async function GuidePage({
                   {gen.name} Volkswagen specifications and manuals
                 </Link>
               )}
-              {gen && sys && (
+              {gen && sys && gen.systems.some((item) => item.slug === guide.system) && (
                 <Link href={`/systems/${guide.system}?gen=${gen.slug}`} className="rounded-lg border border-vw-line bg-vw-cream p-4 font-medium text-vw-link-blue hover:border-vw-gold hover:underline">
                   {gen.name} Volkswagen {sys.name.toLowerCase()} specifications and common issues
                 </Link>

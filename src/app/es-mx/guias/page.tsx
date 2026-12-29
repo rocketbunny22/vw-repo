@@ -4,9 +4,9 @@ import { diyGuides } from '@/data/diyGuides';
 import { spanishGuideContent } from '@/data/diyGuides.es-MX';
 import { getApprovedUserGuides } from '@/data/publicCatalog';
 import { toPublicGuideSummary } from '@/lib/publicSummaries';
-import { createMetadata } from '@/lib/seo';
+import { createMetadata, guideFilterMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = createMetadata({
+const listingMetadata = createMetadata({
   title: 'Guías de reparación Volkswagen',
   description: 'Guías Volkswagen paso a paso en español con herramientas, refacciones, dificultad y tiempo estimado.',
   path: '/es-mx/guias',
@@ -14,6 +14,14 @@ export const metadata: Metadata = createMetadata({
 });
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<Metadata> {
+  return { ...listingMetadata, ...guideFilterMetadata(await searchParams, '/es-mx/guias') };
+}
 
 export default async function SpanishGuidesPage() {
   const userGuides = await getApprovedUserGuides();

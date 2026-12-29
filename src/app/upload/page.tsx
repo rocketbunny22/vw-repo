@@ -30,6 +30,9 @@ export default function UploadPage() {
   const [system, setSystem] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [rights, setRights] = useState('');
+  const [credit, setCredit] = useState('');
+  const [evidence, setEvidence] = useState('');
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [existingPdfs, setExistingPdfs] = useState<PdfDocument[]>([]);
@@ -58,7 +61,7 @@ export default function UploadPage() {
       setSystem(context.system ?? '');
 
       try {
-        const pdfResponse = await fetch('/api/pdfs');
+        const pdfResponse = await fetch('/api/pdfs?view=metadata');
         const pdfData = await pdfResponse.json();
         setExistingPdfs(pdfData.pdfs || []);
       } catch {
@@ -130,6 +133,9 @@ export default function UploadPage() {
       formData.append('system', system);
       formData.append('title', title);
       formData.append('description', description);
+      formData.append('rights', rights);
+      formData.append('credit', credit);
+      if (rights === 'permission') formData.append('evidence', evidence);
 
       const response = await fetch('/api/pdfs', {
         method: 'POST',
@@ -139,13 +145,16 @@ export default function UploadPage() {
       const data = await response.json();
 
       if (data.success) {
-        setMessage({ type: 'success', text: 'PDF uploaded successfully. It will appear in the library after admin approval.' });
+        setMessage({ type: 'success', text: 'PDF received privately. Publication requires a trusted scan and independent review.' });
         setFile(null);
         setGenerationsSelected([]);
         setModels([]);
         setSystem('');
         setTitle('');
         setDescription('');
+        setCredit('');
+        setRights('');
+        setEvidence('');
       } else {
         setMessage({ type: 'error', text: data.error || 'Upload failed' });
       }
@@ -352,6 +361,32 @@ export default function UploadPage() {
                   Include what the document covers, source if known, and any model-year limits.
                 </p>
               </div>
+
+              <fieldset className="space-y-4">
+                <legend className="font-semibold text-vw-blue">Source and publication rights</legend>
+                <p className="text-sm text-vw-muted">
+                  If you lack permission to share a PDF, suggest a link to its legitimate source via{' '}
+                  <a className="underline" href={locale === 'es-MX' ? '/es-mx/comentarios' : '/feedback'}>Feedback</a>.
+                  Do not include personal information. Uploads remain private until scanned and reviewed.
+                </p>
+                <label className="block">Public credit
+                  <input required maxLength={160} value={credit} onChange={event => setCredit(event.target.value)}
+                    className="mt-1 block w-full rounded-md border border-vw-line p-3" />
+                </label>
+                <label className="block">I confirm that
+                  <select required value={rights} onChange={event => setRights(event.target.value)}
+                    className="mt-1 block w-full rounded-md border border-vw-line p-3">
+                    <option value="">Choose an option</option>
+                    <option value="original">I own the work and authorize publication</option>
+                    <option value="permission">I have permission to redistribute it here</option>
+                  </select>
+                </label>
+                {rights === 'permission' && <label className="block">License or permission reference for review
+                  <textarea required minLength={10} maxLength={500} value={evidence}
+                    onChange={event => setEvidence(event.target.value)}
+                    className="mt-1 block w-full rounded-md border border-vw-line p-3" />
+                </label>}
+              </fieldset>
 
               {duplicateWarnings.length > 0 && (
                 <div className="rounded-md border border-vw-gold/45 bg-vw-gold/10 p-4">

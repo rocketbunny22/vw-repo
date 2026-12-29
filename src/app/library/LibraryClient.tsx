@@ -11,14 +11,12 @@ import { useSelectedVehicle } from '@/components/SelectedVehicleProvider';
 import UiIcon from '@/components/UiIcon';
 import { contributionPath } from '@/lib/contributions';
 import { systemName, systemNames } from '@/lib/resourceSearch';
-import type { PublicPdfSummary } from '@/types';
-import { availableModels, findManuals, generationName } from './libraryCatalog';
+import { libraryQuery, generationName, pageSize, type LibraryResult } from './libraryCatalog';
 import LibraryManual from './LibraryManual';
 
-const pageSize = 24;
 const selectStyle = 'min-h-11 min-w-0 w-full rounded-lg border border-vw-line bg-vw-paper px-2 text-sm text-vw-dark hover:border-vw-gold lg:w-40';
 
-export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfSummary[] }) {
+export default function LibraryClient({ initial, initialQuery }: { initial: LibraryResult; initialQuery: string }) {
   const { locale } = useLanguage();
   const es = locale === 'es-MX';
   const { user } = useAuth();
@@ -30,21 +28,46 @@ export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfS
   const params = useSearchParams();
   const myVehicle = params.get('vehicle') === '1' && !!vehicle;
   const generation = myVehicle ? vehicle.generation : generations.find((gen) => gen.id === params.get('generation'))?.id || '';
-  const models = availableModels(initialPdfs, generation);
+  const request = libraryQuery(params);
+  if (myVehicle) {
+    request.set('generation', generation);
+    request.set('model', vehicle.model);
+  }
+  const key = request.toString();
+  const [result, setResult] = useState({ key: initialQuery, data: initial });
+  const [errorKey, setErrorKey] = useState<string>();
+  const loading = result.key !== key;
+  const { pdfs: visible, models, page, total, hasManuals, countsAvailable } = result.data;
+
+  useEffect(() => {
+    if (!loading) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch('/api/pdfs?view=library&' + key, { signal: controller.signal });
+        if (!response.ok) throw new Error('Catalog unavailable');
+        const data: LibraryResult = await response.json();
+        if (!controller.signal.aborted) {
+          setResult({ key, data });
+          setErrorKey(undefined);
+        }
+      } catch {
+        if (!controller.signal.aborted) setErrorKey(key);
+      }
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [key, loading]);
   const model = myVehicle ? vehicle.model : models.find((name) => name === params.get('model')) || '';
   const system = Object.keys(systemNames).find((id) => id === params.get('system')) || '';
   const query = params.get('q') || '';
   const sort = params.get('sort') || 'newest';
   const grid = params.get('view') === 'grid';
-  const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
-  const filtered = findManuals(initialPdfs, { generation, model, system, query, sort, myVehicle });
-  const visible = filtered.slice(0, page * pageSize);
   const filters = [generation && generationName(generation), model, system && systemName(system, locale)].filter(Boolean);
 
   useEffect(() => {
     if (!user) return;
     const controller = new AbortController();
-    fetch('/api/user/bookmarks', { signal: controller.signal })
+    fetch('/api/user/bookmarks?view=ids', { signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
       .then((data) => {
         if (Array.isArray(data?.bookmarks?.pdfIds)) setBookmarks(data.bookmarks.pdfIds);
@@ -65,6 +88,7 @@ export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfS
       if (start.current && start.current.getBoundingClientRect().top < 64) start.current.scrollIntoView();
     }
     window.history.replaceState(null, '', url);
+    if (values.page) start.current?.scrollIntoView({ block: 'start' });
   }
 
   function reset() {
@@ -81,7 +105,7 @@ export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfS
         </Link>
       </header>
 
-      <div ref={start} />
+      <div ref={start} className="scroll-mt-16" />
       <section aria-label={es ? 'Buscar y filtrar' : 'Search and filter'} className="sticky top-16 z-20 -mx-4 max-h-[60dvh] overflow-y-auto border-y border-vw-line bg-vw-cream px-4 py-3 sm:mx-0 sm:rounded-xl sm:border lg:flex lg:items-center lg:gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border border-vw-line bg-vw-paper px-3 text-vw-muted focus-within:border-vw-blue focus-within:ring-2 focus-within:ring-vw-gold">
@@ -125,7 +149,7 @@ export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfS
             aria-label={es ? 'Generación' : 'Generation'}
             onChange={(event) => {
               const next = event.target.value;
-              change({ generation: next, vehicle: '', model: availableModels(initialPdfs, next).includes(model) ? model : '' });
+              change({ generation: next, vehicle: '', model: !next || generations.find(gen => gen.id === next)?.models.includes(model) ? model : '' });
             }}
             className={selectStyle}
           >
@@ -161,7 +185,8 @@ export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfS
 
       <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm text-vw-muted">
         <p role="status" className="tabular-nums">
-          {filtered.length === 1 ? '1 manual' : es ? `${visible.length} de ${filtered.length} manuales` : `${visible.length} of ${filtered.length} manuals`}
+          {loading ? (es ? 'Buscando…' : 'Searching…')
+            : total === 1 ? '1 manual' : total + (es ? ' manuales' : ' manuals')}
         </p>
         <div className="flex items-center gap-4">
           <label className="flex items-center gap-1">
@@ -193,10 +218,15 @@ export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfS
         </div>
       </div>
 
-      {visible.length === 0 ? (
+      {loading && errorKey === key ? (
+        <p role="alert" className="py-6 text-vw-blue">
+          {es ? 'No se pudo cargar la biblioteca.' : 'Could not load the library.'}{' '}
+          <button className="underline" onClick={() => window.location.reload()}>{es ? 'Reintentar' : 'Retry'}</button>
+        </p>
+      ) : loading ? null : visible.length === 0 ? (
         <div className="rounded-xl border border-dashed border-vw-line bg-vw-paper px-4 py-10 text-center">
           <h2 className="text-2xl font-bold text-vw-blue">{es ? 'No se encontraron manuales' : 'No manuals found'}</h2>
-          {initialPdfs.length > 0 && (
+          {hasManuals && (
             <button className="btn-primary mt-5" type="button" onClick={reset}>{es ? 'Ver todos los manuales' : 'Show all manuals'}</button>
           )}
         </div>
@@ -207,6 +237,7 @@ export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfS
               key={pdf.id}
               pdf={pdf}
               grid={grid}
+              countsAvailable={countsAvailable}
               bookmarked={!!user && bookmarks.includes(pdf.id)}
               onBookmark={(saved) => setBookmarks((ids) => saved ? [...ids, pdf.id] : ids.filter((id) => id !== pdf.id))}
             />
@@ -214,12 +245,22 @@ export default function LibraryClient({ initialPdfs }: { initialPdfs: PublicPdfS
         </ul>
       )}
 
-      {visible.length < filtered.length && (
-        <div className="mt-6 text-center">
-          <button type="button" className="btn-primary" onClick={() => change({ page: String(page + 1) }, false)}>
-            {es ? 'Mostrar más' : 'Load more'} ({Math.min(pageSize, filtered.length - visible.length)})
+      {!loading && !countsAvailable && (
+        <p role="status" className="mt-4 text-vw-muted">
+          {es ? 'Recuentos de descargas no disponibles.' : 'Download counts are unavailable.'}
+          {sort === 'downloads' && (es ? ' Primero los más recientes.' : ' Showing newest first.')}
+        </p>
+      )}
+      {!loading && total > pageSize && (
+        <nav aria-label={es ? 'Páginas' : 'Pages'} className="mt-6 flex items-center justify-center gap-4">
+          <button type="button" className="btn-secondary disabled:opacity-50" disabled={page === 1} onClick={() => change({ page: String(page - 1) }, false)}>
+            {es ? 'Anterior' : 'Previous'}
           </button>
-        </div>
+          <span>{page} / {Math.ceil(total / pageSize)}</span>
+          <button type="button" className="btn-primary disabled:opacity-50" disabled={page * pageSize >= total} onClick={() => change({ page: String(page + 1) }, false)}>
+            {es ? 'Siguiente' : 'Next'}
+          </button>
+        </nav>
       )}
       <ContributionPrompt generation={generation} system={system} />
     </div>

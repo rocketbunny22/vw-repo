@@ -6,11 +6,11 @@ import GuideReader from '@/app/guides/GuideReader';
 import { splitGuide } from '@/app/guides/guideSteps';
 import CommentsSection from '@/components/CommentsSection';
 import { diyGuides } from '@/data/diyGuides';
-import { spanishGuideContent } from '@/data/diyGuides.es-MX';
+import { hasEquivalentSpanishGuide, spanishGuideContent } from '@/data/diyGuides.es-MX';
 import { getApprovedGuide } from '@/data/publicCatalog';
 import CatalogUnavailable from '@/components/CatalogUnavailable';
 import { generations } from '@/data/generations';
-import { absoluteUrl, breadcrumbJsonLd, createMetadata, jsonLd, siteName, truncateDescription } from '@/lib/seo';
+import { absoluteUrl, breadcrumbJsonLd, createMetadata, jsonLd, missingResourceMetadata, siteName, truncateDescription } from '@/lib/seo';
 import { englishGuideSlug, guideSlugsEs, systemNamesEs, toSpanishPath } from '@/lib/localization';
 
 export const dynamic = 'force-dynamic';
@@ -23,16 +23,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const englishSlug = englishGuideSlug(slug);
   const guide = await getApprovedGuide(englishSlug);
-  if (guide === null) return {};
-  if (!guide) return { title: 'Guía no encontrada', robots: { index: false, follow: false } };
-  if (!spanishGuideContent[englishSlug]) {
+  if (guide === null) return missingResourceMetadata('Guía no disponible por el momento');
+  if (!guide) return missingResourceMetadata('Guía no encontrada');
+  if (!Object.hasOwn(spanishGuideContent, englishSlug)) {
     return {
       title: guide.title,
       alternates: { canonical: absoluteUrl(`/guides/${guide.slug}`) },
       robots: { index: false, follow: true },
     };
   }
-  const translated = spanishGuideContent[englishSlug] || guide;
+  const translated = spanishGuideContent[englishSlug];
 
   const generation = generations.find((item) => item.id === guide.generation);
   return createMetadata({
@@ -42,6 +42,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     image: generation?.image,
     type: 'article',
     locale: 'es-MX',
+    includeLanguageAlternates: hasEquivalentSpanishGuide(englishSlug),
   });
 }
 
@@ -51,8 +52,8 @@ export default async function SpanishGuidePage({ params }: { params: Promise<{ s
   const guide = await getApprovedGuide(englishSlug);
   if (guide === null) return <CatalogUnavailable resource="guide" />;
   if (!guide) notFound();
-  if (!spanishGuideContent[englishSlug]) permanentRedirect(`/guides/${guide.slug}`);
-  const translated = spanishGuideContent[englishSlug] || guide;
+  if (!Object.hasOwn(spanishGuideContent, englishSlug)) permanentRedirect(`/guides/${guide.slug}`);
+  const translated = spanishGuideContent[englishSlug];
   const canonicalPath = toSpanishPath(`/guides/${englishSlug}`);
   if (slug !== (guideSlugsEs[englishSlug] || englishSlug)) permanentRedirect(canonicalPath);
 
@@ -72,8 +73,6 @@ export default async function SpanishGuidePage({ params }: { params: Promise<{ s
     description: truncateDescription(translated.content),
     url: absoluteUrl(path),
     ...(generation ? { image: absoluteUrl(generation.image) } : {}),
-    datePublished: guide.createdAt,
-    dateModified: guide.updatedAt,
     author: {
       '@type': 'Person',
       name: guide.author,
@@ -117,7 +116,7 @@ export default async function SpanishGuidePage({ params }: { params: Promise<{ s
                   Especificaciones y manuales del Volkswagen {generation.name}
                 </Link>
               )}
-              {generation && (
+              {generation?.systems.some((item) => item.slug === guide.system) && (
                 <Link href={toSpanishPath(`/systems/${guide.system}?gen=${generation.slug}`)} className="rounded-lg border border-vw-line bg-vw-cream p-4 font-medium text-vw-link-blue hover:border-vw-gold hover:underline">
                   {systemNamesEs[guide.system]} del Volkswagen {generation.name}: especificaciones y problemas
                 </Link>

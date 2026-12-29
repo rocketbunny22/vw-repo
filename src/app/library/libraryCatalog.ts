@@ -53,3 +53,24 @@ export function findManuals(pdfs: PublicPdfSummary[], filters: Filters) {
     return Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt) || byTitle.compare(a.title, b.title);
   });
 }
+
+export const pageSize = 24;
+
+// One canonical set of inputs for server rendering and subsequent filter changes.
+export function libraryQuery(params: Pick<URLSearchParams, 'get'>) {
+  const query = new URLSearchParams();
+  for (const key of ['generation', 'model', 'system', 'vehicle', 'q', 'sort', 'page']) {
+    const value = params.get(key)?.slice(0, key === 'q' ? 200 : 80);
+    if (value) query.set(key, value);
+  }
+  return query;
+}
+
+export interface LibraryResult {
+  pdfs: PublicPdfSummary[];
+  models: string[];
+  total: number;
+  page: number;
+  hasManuals: boolean;
+  countsAvailable: boolean;
+}

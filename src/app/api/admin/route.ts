@@ -1,8 +1,13 @@
+import { recordWorkflow } from '@/lib/metrics';
+import { canPublishPdf, withdrawFile } from '@/lib/pdfReview';
+import { PdfStorageError } from '@/lib/pdfR2';
+import { pdfStorageUnavailable } from '@/lib/pdfAccess';
 import { pdfBandwidthReport } from '@/data/pdfCatalog';
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { getAllPdfs, mutatePdfs, deletePdfDownloadCounter, deletePdfFile } from '@/data/pdfs';
 import { getUserGuides, mutateUserGuides } from '@/data/guides';
+import { guideStatus, guideWorkflowError, reviewGuide } from '@/lib/guideReview';
 import { getUsers, mutateUsers } from '@/data/users';
 import { getComments, getFeedback, mutateComments, mutateFeedback } from '@/data/moderation';
 import { backfillPdfSearchText } from '@/lib/pdfBackfill';
@@ -18,6 +23,12 @@ import { normalizeAnnouncementMessage } from '@/lib/announcement';
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const resend = RESEND_API_KEY ? new Resend(RESEND_API_KEY) : null;
 
+class PdfReviewError extends Error {
+  constructor(readonly status: 404 | 409) {
+    super(status === 404 ? 'PDF not found' : 'A current, independently reviewed PDF with verified rights and a trusted clean scan is required');
+  }
+}
+
 export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateAdminRequest(request);
@@ -30,9 +41,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(await pdfBandwidthReport(), { headers: { 'Cache-Control': 'private, no-store' } });
     }
 
-    const [users, pdfs, guides, comments, feedback, announcement] = await Promise.all([
+    const [users, pdfs, allGuides, comments, feedback, announcement] = await Promise.all([
       getUsers(),
-      getAllPdfs({ withDownloads: false }),
+      getAllPdfs({ withDownloads: false, includePending: true }),
       getUserGuides(),
       getComments(),
       getFeedback(),
@@ -48,16 +59,20 @@ export async function GET(request: NextRequest) {
       lastLogin: u.lastLogin,
     }));
 
+    const guides = allGuides.filter((guide) => guideStatus(guide) !== 'draft');
     const moderation = {
       pendingPdfs: pdfs.filter((pdf) => pdf.approved === false),
-      pendingGuides: guides.filter((guide) => !guide.approved),
+      pendingGuides: guides.filter((guide) => guideStatus(guide) === 'submitted'),
       feedback: feedback.filter((item) => item.moderationStatus !== 'reviewed').reverse(),
       comments: comments
         .filter((comment) => comment.reported || comment.moderationStatus === 'pending')
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
     };
 
-    return NextResponse.json({ users: usersWithoutPassword, pdfs, guides, moderation, announcement });
+    return NextResponse.json(
+      { users: usersWithoutPassword, pdfs, guides, moderation, announcement },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
   } catch (error) {
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();
     console.error('Admin load error:', error);
@@ -146,36 +161,34 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'deletePdf') {
-      const snapshot = await getAllPdfs({ withDownloads: false });
-      const removed = snapshot.find((pdf) => pdf.id === pdfId);
-      if (!removed) {
-        return NextResponse.json({ error: 'PDF not found' }, { status: 404 });
-      }
-
-      const fileStillReferenced = snapshot.some((pdf) => pdf.id !== removed.id && pdf.filename === removed.filename);
-      if (!fileStillReferenced) await deletePdfFile(removed.filename);
+      let removed: PdfDocument | undefined;
+      const retained = await mutatePdfs(pdfs => {
+        removed = pdfs.find(pdf => pdf.id === pdfId);
+        return pdfs.filter(pdf => pdf.id !== pdfId);
+      });
+      if (!removed) return NextResponse.json({ error: 'PDF not found' }, { status: 404 });
+      if (!retained.some(pdf => pdf.filename === removed?.filename)) await deletePdfFile(removed.filename);
       await deletePdfDownloadCounter(removed.id);
-      await mutatePdfs((pdfs) => pdfs.filter((pdf) => pdf.id !== removed.id));
       return NextResponse.json({ success: true });
     }
 
-    if (action === 'approvePdf') {
-      let updatedPdf: PdfDocument | undefined;
-      await mutatePdfs((pdfs) => pdfs.map((pdf) => {
-        if (pdf.id !== pdfId) return pdf;
-        updatedPdf = {
-          ...pdf,
-          approved: true,
-          reviewedAt: new Date().toISOString(),
-          reviewedBy: auth.user.username,
-        };
-        return updatedPdf;
-      }));
-
-      if (!updatedPdf) {
-        return NextResponse.json({ error: 'PDF not found' }, { status: 404 });
-      }
-      return NextResponse.json({ success: true, pdf: updatedPdf });
+    if (action === 'approvePdf' || action === 'withdrawPdf') {
+      const now = new Date().toISOString();
+      const updated = await mutatePdfs(pdfs => {
+        const target = pdfs.find(pdf => pdf.id === pdfId);
+        if (!target) throw new PdfReviewError(404);
+        if (action === 'withdrawPdf') {
+          return withdrawFile(pdfs, target.filename, auth.user.username, now);
+        }
+        if (!canPublishPdf(target, auth.user.id) || rawBody.rightsChecked !== true
+          || rawBody.safetyChecked !== true || rawBody.applicabilityChecked !== true
+          || rawBody.pdfRevision !== (target.reviewedAt ?? target.uploadedAt)) throw new PdfReviewError(409);
+        return pdfs.map(pdf => pdf.id === pdfId
+          ? { ...pdf, approved: true, reviewedAt: now, reviewedBy: auth.user.username }
+          : pdf);
+      });
+      return NextResponse.json({ success: true, pdf: updated.find(pdf => pdf.id === pdfId) },
+        { headers: { 'Cache-Control': 'private, no-store' } });
     }
 
     if (action === 'updatePdf') {
@@ -197,6 +210,8 @@ export async function POST(request: NextRequest) {
         if (pdf.id !== pdfId) return pdf;
         const nextPdf: PdfDocument = {
           ...pdf,
+          reviewedAt: new Date().toISOString(),
+          reviewedBy: auth.user.username,
           ...(typeof validTitle === 'string' ? { title: validTitle } : {}),
           ...(typeof validDescription === 'string' ? { description: validDescription } : {}),
           ...(generation !== undefined ? { generation } : {}),
@@ -243,32 +258,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, result });
     }
 
-    if (action === 'approveGuide') {
-      let updatedGuide;
-      await mutateUserGuides((guides) => guides.map((guide) => {
-        if (guide.id !== body.guideId) return guide;
-        updatedGuide = { ...guide, approved: true, updatedAt: new Date().toISOString() };
-        return updatedGuide;
-      }));
-
-      if (!updatedGuide) {
-        return NextResponse.json({ error: 'Guide not found' }, { status: 404 });
-      }
-      return NextResponse.json({ success: true, guide: updatedGuide });
-    }
-
-    if (action === 'rejectGuide' || action === 'deleteGuide') {
-      let found = false;
-      await mutateUserGuides((guides) => {
-        found = guides.some((guide) => guide.id === body.guideId);
-        return guides.filter((guide) => guide.id !== body.guideId);
-      });
-
-      if (!found) {
-        return NextResponse.json({ error: 'Guide not found' }, { status: 404 });
-      }
-
-      return NextResponse.json({ success: true });
+    if (action === 'approveGuide' || action === 'requestGuideChanges' || action === 'rejectGuide' || action === 'deleteGuide') {
+      const updated = await mutateUserGuides((guides) => reviewGuide(guides, rawBody, auth.user));
+      if (action === 'approveGuide') recordWorkflow('guide_published');
+      if (action === 'deleteGuide') recordWorkflow('guide_withdrawn');
+      return NextResponse.json({
+        success: true,
+        guide: updated.find((guide) => guide.id === body.guideId),
+      }, { headers: { 'Cache-Control': 'private, no-store' } });
     }
 
     if (action === 'reviewFeedback' || action === 'deleteFeedback') {
@@ -309,6 +306,13 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
   } catch (error) {
+    const reviewError = error instanceof PdfReviewError ? error : error instanceof Error ? error.cause : null;
+    if (reviewError instanceof PdfReviewError) {
+      return NextResponse.json({ error: reviewError.message }, { status: reviewError.status });
+    }
+    const issue = guideWorkflowError(error);
+    if (issue) return NextResponse.json({ error: issue.message }, { status: issue.status });
+    if (error instanceof PdfStorageError) return pdfStorageUnavailable();
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();
     console.error('Admin error:', error);
     return NextResponse.json({ error: 'Operation failed' }, { status: 500 });

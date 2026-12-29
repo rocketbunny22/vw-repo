@@ -1,7 +1,23 @@
 import type { Comment, Feedback } from '@/types';
 import { mutateJsonValue, runRedis } from '@/lib/redis';
 
-export async function getComments(): Promise<Comment[]> {
+export async function getComments(guideId?: string): Promise<Comment[]> {
+  // Each guide loads its thread separately. Keep other threads and moderation
+  // flags in Redis. Only the admin queue needs the full collection.
+  if (guideId !== undefined) {
+    return runRedis(redis => redis.evalRo<string[], Comment[]>(`
+      local rows = {}
+      for _, comment in ipairs(cjson.decode(redis.call('GET', KEYS[1]) or '[]')) do
+        if comment.guideId == ARGV[1] then
+          comment.reported = nil
+          comment.reportedAt = nil
+          comment.moderationStatus = nil
+          table.insert(rows, cjson.encode(comment))
+        end
+      end
+      return rows
+    `, ['comments'], [guideId]));
+  }
   const comments = await runRedis((redis) => redis.get<Comment[]>('comments'));
   return Array.isArray(comments) ? comments : [];
 }

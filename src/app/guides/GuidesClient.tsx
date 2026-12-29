@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { PublicGuideSummary } from '@/types';
 import { generations } from '@/data/generations';
+import { useAuth } from '@/components/AuthProvider';
 import BookmarkButton from '@/components/BookmarkButton';
 import UiIcon from '@/components/UiIcon';
 import { useSelectedVehicle } from '@/components/SelectedVehicleProvider';
@@ -20,6 +21,7 @@ export default function GuidesClient({ initialGuides, spanish = false }: {
   spanish?: boolean;
 }) {
   const locale = spanish ? 'es-MX' : 'en';
+  const { user } = useAuth();
   const { vehicle } = useSelectedVehicle();
   const params = useSearchParams();
   const generation = params.get('generation') || '';
@@ -28,14 +30,15 @@ export default function GuidesClient({ initialGuides, spanish = false }: {
   const [bookmarkedGuideIds, setBookmarkedGuideIds] = useState<string[]>([]);
 
   useEffect(() => {
+    if (!user) return;
     const controller = new AbortController();
-    fetch('/api/user/bookmarks', { signal: controller.signal })
+    fetch('/api/user/bookmarks?view=ids', { signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
       .then((data) => {
         if (Array.isArray(data?.bookmarks?.guideIds)) setBookmarkedGuideIds(data.bookmarks.guideIds);
       }).catch(() => { /* Optional for guests */ });
     return () => controller.abort();
-  }, []);
+  }, [user]);
 
   function updateFilters(changes: Record<string, string>) {
     const url = new URL(window.location.href);
@@ -139,7 +142,7 @@ export default function GuidesClient({ initialGuides, spanish = false }: {
                   ) : guide.author}
                   <span className="hidden lg:inline"> · {(guide.views ?? 0).toLocaleString(locale)} {spanish ? 'vistas' : 'views'} · {new Date(guide.createdAt).toLocaleDateString(locale, { dateStyle: 'medium', timeZone: 'UTC' })}</span>
                 </p>
-                <BookmarkButton itemType="guide" itemId={guide.id} initialBookmarked={bookmarkedGuideIds.includes(guide.id)}
+                <BookmarkButton itemType="guide" itemId={guide.id} initialBookmarked={!!user && bookmarkedGuideIds.includes(guide.id)}
                   className="absolute top-2 right-2"
                   onChange={(saved) => setBookmarkedGuideIds((ids) => saved ? [...ids, guide.id] : ids.filter((id) => id !== guide.id))} />
               </div>

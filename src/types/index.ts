@@ -58,6 +58,15 @@ export interface PdfDocument {
   approved?: boolean;
   reviewedAt?: string;
   reviewedBy?: string;
+  provenance?: {
+    rights: 'original' | 'permission';
+    credit: string;
+    evidence?: string;
+    attestedAt: string;
+    sha256: string;
+    // Only an approved, trusted scanner integration may write this receipt.
+    scan?: { status: 'clean' | 'blocked'; sha256: string; reference: string };
+  };
 }
 
 export type PublicPdfSummary = Pick<
@@ -108,6 +117,26 @@ export interface Feedback {
   reviewedBy?: string;
 }
 
+export type GuideStatus = 'draft' | 'submitted' | 'needs_changes' | 'rejected' | 'approved' | 'taken_down';
+
+export interface GuideReview {
+  status: GuideStatus;
+  revision: number;
+  rights?: {
+    basis: 'original' | 'permission';
+    evidence?: string;
+    attestedAt: string;
+  };
+  decisions: {
+    revision: number;
+    status: 'needs_changes' | 'rejected' | 'approved' | 'taken_down';
+    reviewerId: string;
+    reviewedAt: string;
+    rights?: GuideReview['rights'];
+    note: string;
+  }[];
+}
+
 export interface DiyGuide {
   id: string;
   title: string;
@@ -126,6 +155,8 @@ export interface DiyGuide {
   views: number;
   featured: boolean;
   approved?: boolean;
+  /** Private workflow information. Strip before passing a guide to a public client. */
+  review?: GuideReview;
 }
 
 export type PublicGuideSummary = Pick<

@@ -2,7 +2,7 @@ import 'server-only';
 
 import crypto from 'crypto';
 import type { NextRequest, NextResponse } from 'next/server';
-import { getUsers } from '@/data/users';
+import { findUserById } from '@/data/users';
 import type { User } from '@/types';
 import { createOpaqueResetToken, digestResetToken } from '@/lib/resetTokens';
 
@@ -32,8 +32,6 @@ interface SessionPayload {
 
 export interface AuthenticatedRequest {
   user: User;
-  users: User[];
-  userIndex: number;
 }
 
 function signaturesMatch(actual: string, expected: string): boolean {
@@ -109,14 +107,10 @@ export async function authenticateRequest(request: NextRequest): Promise<Authent
   const session = verifySessionToken(token);
   if (!session) return null;
 
-  const users = await getUsers();
-  const userIndex = users.findIndex((user) => user.id === session.id);
-  if (userIndex === -1) return null;
+  const user = await findUserById(session.id);
+  if (!user || (user.sessionVersion ?? 0) !== session.sessionVersion) return null;
 
-  const user = users[userIndex];
-  if ((user.sessionVersion ?? 0) !== session.sessionVersion) return null;
-
-  return { user, users, userIndex };
+  return { user };
 }
 
 export async function authenticateAdminRequest(request: NextRequest): Promise<AuthenticatedRequest | null> {

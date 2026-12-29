@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { correctionPath } from '@/lib/feedback';
 import BookmarkButton from '@/components/BookmarkButton';
 import type { DiyGuide } from '@/types';
 import { difficultyNamesEs, formatTimeEstimateEs, localizedPath } from '@/lib/localization';
@@ -39,8 +40,20 @@ export default function GuideHeader({ guide, generation, system, spanish = false
               </Link>
             ) : guide.author}
           </span>
+          {!spanish && guide.updatedAt && Number.isFinite(Date.parse(guide.updatedAt)) && (
+            <span>
+              Updated{' '}
+              <time dateTime={guide.updatedAt}>{new Date(guide.updatedAt).toLocaleDateString(locale, { timeZone: 'UTC' })}</time>
+            </span>
+          )}
           <span>{(guide.views ?? 0).toLocaleString(locale)} {spanish ? 'vistas' : 'views'}</span>
         </div>
+        <Link
+          href={correctionPath(localizedPath(`/guides/${guide.slug}`, locale), locale)}
+          className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-vw-gold-light underline underline-offset-4 print:hidden"
+        >
+          {spanish ? 'Reportar un error o solicitar el retiro de la guía' : 'Report a correction or request removal'}
+        </Link>
       </div>
     </header>
   );

@@ -1,9 +1,9 @@
 import type { MetadataRoute } from 'next';
 import { diyGuides } from '@/data/diyGuides';
 import { generations } from '@/data/generations';
-import { getUserGuides } from '@/data/guides';
+import { spanishGuideContent, hasEquivalentSpanishGuide } from '@/data/diyGuides.es-MX';
+import { getApprovedUserGuides } from '@/data/publicCatalog';
 import { getAllPdfs } from '@/data/pdfs';
-import { getUsers } from '@/data/users';
 import { absoluteUrl } from '@/lib/seo';
 import { toSpanishPath } from '@/lib/localization';
 import { pdfManualPath } from '@/lib/pdfUrls';
@@ -13,7 +13,6 @@ export const dynamic = 'force-dynamic';
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes = [
     '/',
-    '/library',
     '/guides',
     '/privacy-policy',
     '/terms-of-use',
@@ -38,52 +37,37 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }))
   ));
 
-  const staticGuideRoutes = diyGuides.flatMap((guide) => localizedEntries(
-    `/guides/${guide.slug}`,
-    { lastModified: validDate(guide.updatedAt) },
-  ));
+  const staticGuideRoutes = diyGuides.flatMap((guide) => {
+    const path = `/guides/${guide.slug}`;
+    const englishEntry = { url: absoluteUrl(path), lastModified: validDate(guide.updatedAt) };
+    // No independent Spanish update dates are recorded.
+    if (hasEquivalentSpanishGuide(guide.slug)) {
+      const [english, spanish] = localizedEntries(path);
+      return [{ ...english, ...englishEntry }, spanish];
+    }
+    return Object.hasOwn(spanishGuideContent, guide.slug)
+      ? [englishEntry, { url: absoluteUrl(toSpanishPath(path)) }]
+      : [englishEntry];
+  });
 
-  let userGuideRoutes: MetadataRoute.Sitemap = [];
-  let pdfRoutes: MetadataRoute.Sitemap = [];
-  let userProfileRoutes: MetadataRoute.Sitemap = [];
-
-  const [userGuidesResult, pdfsResult, usersResult] = await Promise.allSettled([
-    getUserGuides(),
+  // Publishing a contribution does not opt the account into a profile directory.
+  // Keep each healthy source discoverable even if the other is offline.
+  const [guides, pdfs] = await Promise.allSettled([
+    getApprovedUserGuides(),
     getAllPdfs({ withDownloads: false }),
-    getUsers(),
   ]);
-  const approvedUserGuides = userGuidesResult.status === 'fulfilled'
-    ? userGuidesResult.value.filter((guide) => guide.approved)
+  const userGuideRoutes = guides.status === 'fulfilled' && guides.value
+    ? guides.value.filter((guide) => guide.approved === true).map((guide) => ({
+        url: absoluteUrl(`/guides/${encodeURIComponent(guide.slug)}`),
+        lastModified: validDate(guide.updatedAt || guide.createdAt),
+      }))
     : [];
-  const approvedPdfs = pdfsResult.status === 'fulfilled'
-    ? pdfsResult.value.filter((pdf) => pdf.approved !== false)
+  const pdfRoutes = pdfs.status === 'fulfilled'
+    ? pdfs.value.filter((pdf) => pdf.approved !== false).map((pdf) => ({
+        url: absoluteUrl(pdfManualPath(pdf)),
+        lastModified: validDate(pdf.uploadedAt),
+      }))
     : [];
-
-  if (userGuidesResult.status === 'fulfilled') {
-    userGuideRoutes = approvedUserGuides.map((guide) => ({
-      url: absoluteUrl(`/guides/${guide.slug}`),
-      lastModified: validDate(guide.updatedAt || guide.createdAt),
-    }));
-  }
-
-  if (pdfsResult.status === 'fulfilled') {
-    pdfRoutes = approvedPdfs.map((pdf) => ({
-      url: absoluteUrl(pdfManualPath(pdf)),
-      lastModified: validDate(pdf.uploadedAt),
-    }));
-  }
-
-  if (usersResult.status === 'fulfilled') {
-    userProfileRoutes = usersResult.value
-      .filter((user) => (
-        (user.vehiclePublic === true && Boolean(user.vehicle))
-        || approvedUserGuides.some((guide) => guide.authorId === user.id || guide.author === user.username)
-        || approvedPdfs.some((pdf) => pdf.uploadedById === user.id || pdf.uploadedBy === user.username)
-      ))
-      .map((user) => ({
-        url: absoluteUrl(`/users/${encodeURIComponent(user.username)}`),
-      }));
-  }
 
   const routes = [
     ...staticRoutes,
@@ -93,7 +77,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...staticGuideRoutes,
     ...userGuideRoutes,
     ...pdfRoutes,
-    ...userProfileRoutes,
+    ...(pdfs.status === 'fulfilled' ? localizedEntries('/library') : []),
   ];
 
   return Array.from(new Map(routes.map((route) => [route.url, route])).values());

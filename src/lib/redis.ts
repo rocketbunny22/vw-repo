@@ -7,7 +7,13 @@ import { optimisticMutation } from '@/lib/optimisticMutation';
 const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
 const redis = redisUrl && redisToken
-  ? new Redis({ url: redisUrl, token: redisToken })
+  ? new Redis({
+      url: redisUrl, token: redisToken,
+      // Do not replay a write whose response might have been lost.
+      retry: { retries: 0 },
+      signal: () => AbortSignal.timeout(8_000),
+      cache: 'no-store',
+    })
   : null;
 
 const JSON_CAS_SCRIPT = `
@@ -54,7 +60,15 @@ export async function runRedis<T>(operation: (client: Redis) => Promise<T>): Pro
     return await operation(redis);
   } catch (error) {
     if (error instanceof RedisUnavailableError) throw error;
-    throw new RedisUnavailableError('Redis operation failed', { cause: error });
+    // The SDK can include command arguments (even the users collection)
+    // in its exception. Classify locally, never log or propagate that message.
+    const message = error instanceof Error ? error.message.split(', command was:')[0] : '';
+    const reason = /quota|bandwidth|limit exceeded/i.test(message) ? 'quota'
+      : /wrongpass|unauthorized|invalid token|noauth/i.test(message) ? 'credentials'
+      : /unknown command|unsupported command/i.test(message) ? 'command'
+      : error instanceof Error && error.name === 'TimeoutError' ? 'timeout'
+      : 'operation';
+    throw new RedisUnavailableError(reason);
   }
 }
 
@@ -162,7 +176,15 @@ export function redisUnavailableResponse(): NextResponse {
     },
     {
       status: 503,
-      headers: { 'Retry-After': '30' },
+      headers: { 'Retry-After': '30', 'Cache-Control': 'no-store' },
     },
   );
+}
+
+export function redisIncident(operation: 'library-probe' | 'catalog' | 'counters' | 'search', error: unknown) {
+  const id = crypto.randomUUID();
+  const reason = isRedisUnavailableError(error) && ['quota', 'credentials', 'timeout', 'command', 'Redis is not configured'].includes(error.message)
+    ? error.message : 'operation';
+  console.warn('redis-unavailable', { operation, reason, id });
+  return id;
 }

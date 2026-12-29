@@ -1,3 +1,4 @@
+import { recordWorkflow } from '@/lib/metrics';
 import { NextRequest, NextResponse } from 'next/server';
 import { diyGuides } from '@/data/diyGuides';
 import { getAllPdfs } from '@/data/pdfs';
@@ -19,7 +20,7 @@ import {
 } from '@/lib/bookmarks';
 
 async function getApprovedGuides(): Promise<DiyGuide[]> {
-  const userGuides = (await getUserGuides()).filter((guide) => guide.approved);
+  const userGuides = (await getUserGuides({ publishedOnly: true })).filter((guide) => guide.approved);
   return [...diyGuides, ...userGuides];
 }
 
@@ -35,9 +36,20 @@ export async function GET(request: NextRequest) {
     const auth = await authenticateRequest(request);
     if (!auth) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
-    const [pdfs, guides] = await Promise.all([getAllPdfs(), getApprovedGuides()]);
-    const user = auth.users[auth.userIndex];
+    const user = auth.user;
+    const idsOnly = request.nextUrl.searchParams.get('view') === 'ids';
+    const saved = new Set(user.bookmarks?.pdfIds);
+    const [pdfs, guides] = await Promise.all([
+      saved.size ? getAllPdfs({
+        filter: pdf => pdf.approved !== false && saved.has(pdf.id),
+        withDownloads: !idsOnly,
+        downloadLimit: MAX_BOOKMARKS_PER_TYPE,
+      }) : [],
+      user.bookmarks?.guideIds.length ? getApprovedGuides() : [],
+    ]);
     const bookmarks = normalizeBookmarks(user.bookmarks, createBookmarkCatalog(pdfs, guides));
+
+    if (idsOnly) return NextResponse.json({ bookmarks }, { headers: { 'Cache-Control': 'private, no-store' } });
 
     return NextResponse.json({
       bookmarks,
@@ -47,7 +59,7 @@ export async function GET(request: NextRequest) {
       guides: guides
         .filter((guide) => bookmarks.guideIds.includes(guide.id))
         .map(toPublicGuideSummary),
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();
     console.error('Bookmark load error:', error);
@@ -122,6 +134,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (shouldBookmark) recordWorkflow('resource_saved');
     return NextResponse.json({ success: true, bookmarks, bookmarked: shouldBookmark });
   } catch (error) {
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();

@@ -15,11 +15,16 @@ jobs:
     env:
       SESSION_SECRET: ci-session-secret-with-at-least-32-characters
       RESET_TOKEN_SECRET: ci-reset-secret-with-at-least-32-characters
-      NEXT_PUBLIC_SITE_URL: http://localhost:3000
-      UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
-      UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3290
+      NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Reject tracked environment files
+        run: |
+          if git ls-files -- '.env*' '**/.env*' ':!.env.example' | grep -q .; then
+            echo "Remove tracked environment files before running CI."
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -28,4 +33,16 @@ jobs:
       - run: npm audit --omit=dev
       - run: npm test
       - run: npm run lint
+      - run: npx next typegen && npx tsc --noEmit
       - run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare disposable Redis and mobile Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y redis-server
+          python -m pip install redis==8.2.1 playwright==1.66.1
+          python -m playwright install --with-deps --only-shell chromium
+      - name: Check Redis traffic, recovery and browser workflows
+        run: python -B scripts/preview-fixture.py --browser

@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { getAllPdfs, deletePdfDownloadCounter, deletePdfFile, mutatePdfs } from '@/data/pdfs';
+import { deletePdfDownloadCounter, deletePdfFile, mutatePdfs } from '@/data/pdfs';
 import { mutateUserGuides } from '@/data/guides';
 import { mutateComments, mutateFeedback } from '@/data/moderation';
 import { mutateUsers } from '@/data/users';
@@ -35,24 +35,6 @@ export async function deleteUserAccount(
     anonymizedComments: 0,
     anonymizedFeedback: 0,
   };
-  const pendingPdfFiles = new Set<string>();
-  const pendingPdfIds = new Set<string>();
-
-  const pdfSnapshot = await getAllPdfs({ withDownloads: false });
-  const ownedPendingPdfs = pdfSnapshot.filter((pdf) => (
-    (pdf.uploadedById === user.id || pdf.uploadedBy === user.username) && pdf.approved === false
-  ));
-  ownedPendingPdfs.forEach((pdf) => {
-    pendingPdfFiles.add(pdf.filename);
-    pendingPdfIds.add(pdf.id);
-  });
-  for (const filename of pendingPdfFiles) {
-    const retainedReference = pdfSnapshot.some((pdf) => (
-      pdf.filename === filename && !pendingPdfIds.has(pdf.id)
-    ));
-    if (!retainedReference) await deletePdfFile(filename);
-  }
-  for (const id of pendingPdfIds) await deletePdfDownloadCounter(id);
 
   await mutateUserGuides((guides) => {
     const retention = retainGuidesAfterDeletion(guides, user.id);
@@ -61,12 +43,25 @@ export async function deleteUserAccount(
     return retention.records;
   });
 
-  await mutatePdfs((pdfs) => {
+  // The updater may run repeatedly. Replace cleanup candidates on every
+  // attempt and touch storage only after the successful metadata commit.
+  let pending: ReturnType<typeof retainPdfsAfterDeletion>['pending'] = [];
+  const retainedPdfs = await mutatePdfs((pdfs) => {
     const retention = retainPdfsAfterDeletion(pdfs, user);
+    pending = retention.pending;
     result.removedPendingPdfs = retention.removed;
     result.anonymizedPdfs = retention.anonymized;
     return retention.records;
   });
+
+  if (pending.length) {
+    const referenced = new Set(retainedPdfs.map((pdf) => pdf.filename));
+    const files = new Set(pending.map((pdf) => pdf.filename));
+    for (const filename of files) {
+      if (!referenced.has(filename)) await deletePdfFile(filename);
+    }
+    for (const { id } of pending) await deletePdfDownloadCounter(id);
+  }
 
   await mutateComments((comments) => {
     const retention = retainCommentsAfterDeletion(comments, user.id);

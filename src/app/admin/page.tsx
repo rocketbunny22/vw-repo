@@ -8,7 +8,9 @@ import { localizedPath } from '@/lib/localization';
 import { MAX_ANNOUNCEMENT_LENGTH } from '@/lib/announcement';
 import PdfBandwidth from '@/components/PdfBandwidth';
 import AnnouncementBar from '@/components/AnnouncementBar';
-import type { SiteAnnouncement } from '@/types';
+import { hasVerifiedScan } from '@/lib/pdfReview';
+import type { DiyGuide, SiteAnnouncement, PdfDocument } from '@/types';
+import GuideDecision, { type GuideDecisionPayload } from './GuideDecision';
 
 interface User {
   id: string;
@@ -29,19 +31,8 @@ interface Pdf {
   uploadedBy?: string;
   uploadedAt: string;
   approved?: boolean;
-}
-
-interface ModerationGuide {
-  id: string;
-  slug: string;
-  title: string;
-  generation: string;
-  system: string;
-  author: string;
-  createdAt: string;
-  difficulty: string;
-  content: string;
-  approved?: boolean;
+  provenance?: PdfDocument['provenance'];
+  reviewedAt?: string;
 }
 
 interface ModerationFeedback {
@@ -64,7 +55,7 @@ interface ModerationComment {
 
 interface ModerationQueue {
   pendingPdfs: Pdf[];
-  pendingGuides: ModerationGuide[];
+  pendingGuides: DiyGuide[];
   feedback: ModerationFeedback[];
   comments: ModerationComment[];
 }
@@ -98,7 +89,7 @@ export default function AdminPage() {
     feedback: [],
     comments: [],
   });
-  const [guides, setGuides] = useState<ModerationGuide[]>([]);
+  const [guides, setGuides] = useState<DiyGuide[]>([]);
   const [activeTab, setActiveTab] = useState<'moderation' | 'users' | 'pdfs' | 'guides' | 'tools'>('moderation');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [testEmailSent, setTestEmailSent] = useState(false);
@@ -192,7 +183,7 @@ export default function AdminPage() {
 
   const handleModerationAction = async (
     action: string,
-    payload: { pdfId?: string; guideId?: string; feedbackId?: string; commentId?: string },
+    payload: { pdfId?: string; pdfRevision?: string; feedbackId?: string; commentId?: string } & Partial<GuideDecisionPayload>,
   ) => {
     const id = payload.pdfId || payload.guideId || payload.feedbackId || payload.commentId || action;
     setActionLoading(id);
@@ -218,6 +209,14 @@ export default function AdminPage() {
       setActionLoading(null);
     }
   };
+
+  function approvePdf(pdf: Pdf) {
+    if (!window.confirm('Have you verified the trusted scan report, publication rights, attribution, vehicle fit and qualified safety review?')) return;
+    void handleModerationAction('approvePdf', {
+      pdfId: pdf.id, pdfRevision: pdf.reviewedAt ?? pdf.uploadedAt,
+      rightsChecked: true, safetyChecked: true, applicabilityChecked: true,
+    });
+  }
 
   const startEditPdf = (pdf: Pdf) => {
     setEditingPdf(pdf);
@@ -483,6 +482,10 @@ export default function AdminPage() {
                           <div>
                             <h3 className="font-semibold text-gray-900">{pdf.title}</h3>
                             <p className="mt-1 text-sm text-gray-600">{pdf.description || 'No description provided.'}</p>
+                            <p className="mt-2 text-sm break-words">
+                              {pdf.provenance ? [pdf.provenance.rights, pdf.provenance.credit, pdf.provenance.evidence,
+                                pdf.provenance.scan?.reference].filter(Boolean).join(' · ') : 'Rights unconfirmed'}
+                            </p>
                             <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
                               <span>{pdf.generation}</span>
                               <span>/</span>
@@ -494,14 +497,14 @@ export default function AdminPage() {
                           </div>
                           <div className="flex gap-2">
                             <button
-                              onClick={() => handleModerationAction('approvePdf', { pdfId: pdf.id })}
-                              disabled={actionLoading === pdf.id}
+                              onClick={() => approvePdf(pdf)}
+                              disabled={!hasVerifiedScan(pdf) || actionLoading === pdf.id}
                               className="rounded-md bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
                             >
-                              Approve
+                              {hasVerifiedScan(pdf) ? 'Approve' : 'Scan required'}
                             </button>
                             <button
-                              onClick={() => handleModerationAction('deletePdf', { pdfId: pdf.id })}
+                              onClick={() => window.confirm('Permanently delete this pending entry?') && handleModerationAction('deletePdf', { pdfId: pdf.id })}
                               disabled={actionLoading === pdf.id}
                               className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
                             >
@@ -524,38 +527,13 @@ export default function AdminPage() {
                 ) : (
                   <div className="divide-y divide-vw-line">
                     {moderation.pendingGuides.map((guide) => (
-                      <div key={guide.id} className="p-6">
-                        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                          <div>
-                            <h3 className="font-semibold text-gray-900">{guide.title}</h3>
-                            <p className="mt-1 line-clamp-3 text-sm text-gray-600">{guide.content}</p>
-                            <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
-                              <span>{guide.generation}</span>
-                              <span>/</span>
-                              <span>{guide.system}</span>
-                              <span>{guide.difficulty}</span>
-                              <span>By {guide.author}</span>
-                              <span>{formatDate(guide.createdAt)}</span>
-                            </div>
-                          </div>
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() => handleModerationAction('approveGuide', { guideId: guide.id })}
-                              disabled={actionLoading === guide.id}
-                              className="rounded-md bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              onClick={() => handleModerationAction('rejectGuide', { guideId: guide.id })}
-                              disabled={actionLoading === guide.id}
-                              className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        </div>
-                      </div>
+                      <article key={guide.id + '-' + guide.review?.revision} className="space-y-3 p-6">
+                        <h3 className="font-semibold text-gray-900 [overflow-wrap:anywhere]">{guide.title}</h3>
+                        <p className="text-sm text-gray-600">
+                          {guide.generation} · {guide.system} · {guide.difficulty} · By {guide.author} · {formatDate(guide.createdAt)}
+                        </p>
+                        <GuideDecision guide={guide} busy={actionLoading === guide.id} onAction={handleModerationAction} />
+                      </article>
                     ))}
                   </div>
                 )}
@@ -739,13 +717,13 @@ export default function AdminPage() {
                         {formatDate(pdf.uploadedAt)}
                       </td>
                       <td className="px-6 py-4 text-right space-x-2">
-                        {pdf.approved === false && (
+                        {pdf.approved !== false && (
                           <button
-                            onClick={() => handleModerationAction('approvePdf', { pdfId: pdf.id })}
+                            onClick={() => window.confirm('Withdraw every listing for this file from public view?') && handleModerationAction('withdrawPdf', { pdfId: pdf.id })}
                             disabled={actionLoading === pdf.id}
                             className="text-green-700 hover:underline text-sm"
                           >
-                            Approve
+                            Withdraw
                           </button>
                         )}
                         <button
@@ -755,7 +733,7 @@ export default function AdminPage() {
                           Edit
                         </button>
                         <button
-                          onClick={() => handleAction('deletePdf', pdf.id)}
+                          onClick={() => window.confirm('Permanently delete this PDF entry?') && handleAction('deletePdf', pdf.id)}
                           disabled={actionLoading === pdf.id}
                           className="text-red-600 hover:underline text-sm"
                         >
@@ -808,27 +786,16 @@ export default function AdminPage() {
                         <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                           guide.approved ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
                         }`}>
-                          {guide.approved ? 'Approved' : 'Pending'}
+                          {guide.approved ? 'Approved' : guide.review?.status.replace('_', ' ') || 'submitted'}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-500">{formatDate(guide.createdAt)}</td>
                       <td className="px-6 py-4 text-right space-x-2">
-                        {!guide.approved && (
-                          <button
-                            onClick={() => handleModerationAction('approveGuide', { guideId: guide.id })}
-                            disabled={actionLoading === guide.id}
-                            className="text-green-700 hover:underline text-sm"
-                          >
-                            Approve
-                          </button>
+                        {!guide.approved && (!guide.review || guide.review.status === 'submitted') ? (
+                          <button type="button" className="text-vw-link-blue underline" onClick={() => setActiveTab('moderation')}>Review in queue</button>
+                        ) : (
+                          <GuideDecision key={guide.review?.revision} guide={guide} busy={actionLoading === guide.id} onAction={handleModerationAction} />
                         )}
-                        <button
-                          onClick={() => handleModerationAction('deleteGuide', { guideId: guide.id })}
-                          disabled={actionLoading === guide.id}
-                          className="text-red-600 hover:underline text-sm"
-                        >
-                          Delete
-                        </button>
                       </td>
                     </tr>
                   ))}

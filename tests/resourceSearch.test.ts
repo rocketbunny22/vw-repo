@@ -5,7 +5,7 @@ import { parseResourceQuery, searchSuggestions, searchSnippet, type SearchResult
 
 const data = vi.hoisted(() => ({ pdfs: vi.fn(), texts: vi.fn(), guides: vi.fn() }));
 vi.mock('@/lib/redis', () => ({ consumeRateLimit: async () => ({ allowed: true }) }));
-vi.mock('@/data/pdfs', () => ({ getAllPdfs: data.pdfs, getPdfSearchTexts: data.texts }));
+vi.mock('@/data/pdfs', () => ({ getAllPdfs: data.pdfs, loadLegacyTexts: async (rows: unknown[]) => rows, getPdfSearchTexts: data.texts }));
 vi.mock('@/data/guides', () => ({ getUserGuides: data.guides }));
 
 async function search(params: string): Promise<SearchResult[]> {
@@ -64,5 +64,34 @@ describe('workshop search', () => {
 
   it('cleans source markup and repeated page headers without changing original content', () => {
     expect(searchSnippet('Page 1 of 3 www.example.com\n## **Front** brakes\n- [Caliper](https://example.com)')).toBe('Front brakes Caliper');
+  });
+});
+
+describe('diagnostic lookup and search budgets', () => {
+  it('matches complete codes in approved text and rejects misleading longer identifiers', async () => {
+    const entry = { generation: 'mk4', title: 'Fixture', filename: 'sample.pdf', system: 'engine' };
+    data.pdfs.mockResolvedValue([
+      { ...entry, id: 'match', searchText: 'Sample P0301 here' },
+      { ...entry, id: 'other', searchText: 'P03010' },
+      { ...entry, id: 'hidden', searchText: 'P0301', approved: false },
+    ]);
+    data.texts.mockResolvedValue(new Map());
+    expect(await search('q=mk+iv+p-0301&type=pdf')).toEqual([expect.objectContaining({ id: 'match' })]);
+    expect(await search('q=mk4+p0301&gen=mk1&type=pdf')).toEqual([]);
+  });
+
+  it('caps each file window and exposes continuation even if the first window has no matches', async () => {
+    data.pdfs.mockResolvedValue(Array.from({ length: 129 }, (_, index) => ({
+      id: String(index), filename: index + '.pdf', generation: 'mk4', title: 'Fixture',
+      searchText: index === 128 ? 'P0301' : 'No code',
+    })));
+    const response = await GET(new NextRequest('http://localhost/api/search?q=P0301&type=pdf'));
+    expect(await response.json()).toMatchObject({ results: [], moreFiles: true });
+    expect(await search('q=P0301&type=pdf&window=2')).toEqual([expect.objectContaining({ id: '128' })]);
+  });
+
+  it.each(['page=0', 'window=-4', 'gen=unknown', 'type=private', 'q=' + 'x'.repeat(201)])('rejects %s', async value => {
+    const response = await GET(new NextRequest('http://localhost/api/search?' + value + '&q=test'));
+    expect(response.status).toBe(400);
   });
 });

@@ -1,7 +1,7 @@
 import ContributionPrompt from '@/components/ContributionPrompt';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { diyGuides } from '@/data/diyGuides';
+import { getRelatedGuides } from '@/lib/relatedGuides';
 import { generations } from '@/data/generations';
 import { getAllPdfs } from '@/data/pdfs';
 import { notFound } from 'next/navigation';
@@ -27,7 +27,7 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ gen?: string }>;
+  searchParams: Promise<{ gen?: string | string[] }>;
 }): Promise<Metadata> {
   const { slug } = await params;
   const { gen } = await searchParams;
@@ -44,10 +44,9 @@ export async function generateMetadata({
     };
   }
 
-  const selectedGeneration = gen ? generations.find((generation) => generation.slug === gen) : null;
-  const systemInfo = selectedGeneration
-    ? allSystems.find((system) => system.generationSlug === selectedGeneration.slug) || allSystems[0]
-    : allSystems[0];
+  const systemInfo = gen ? allSystems.find((system) => system.generationSlug === gen) : allSystems[0];
+  if (!systemInfo) notFound();
+  const selectedGeneration = gen ? systemInfo.generation : null;
   const title = selectedGeneration
     ? `${selectedGeneration.name} Volkswagen ${systemInfo.name} Specs, Issues & Manuals`
     : `Volkswagen ${systemInfo.name} Specs, Issues & Manuals`;
@@ -69,7 +68,7 @@ export default async function SystemsPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ gen?: string }>;
+  searchParams: Promise<{ gen?: string | string[] }>;
 }) {
   const { slug } = await params;
   const { gen } = await searchParams;
@@ -84,19 +83,16 @@ export default async function SystemsPage({
     notFound();
   }
 
-  let filteredSystems = allSystems;
-  if (gen) {
-    filteredSystems = allSystems.filter((s) => s.generationSlug === gen);
-    if (filteredSystems.length === 0) filteredSystems = allSystems;
-  }
-
-  const systemInfo = filteredSystems[0];
+  const systemInfo = gen ? allSystems.find((system) => system.generationSlug === gen) : allSystems[0];
+  if (!systemInfo) notFound();
   const selectedGen = gen ? generations.find((g) => g.slug === gen) : null;
 
-  const { pdfs: relatedPdfs, unavailable: pdfsUnavailable } = await getApprovedPdfs(slug, selectedGen?.id, selectedGen?.slug);
-  const relatedGuides = selectedGen
-    ? diyGuides.filter((guide) => guide.generation === selectedGen.id && guide.system === slug)
-    : [];
+  const [{ pdfs: relatedPdfs, unavailable: pdfsUnavailable }, relatedGuides] = selectedGen
+    ? await Promise.all([
+        getApprovedPdfs(slug, selectedGen.id, selectedGen.slug),
+        getRelatedGuides(selectedGen.id, slug),
+      ])
+    : [{ pdfs: [], unavailable: false }, []];
 
   const pagePath = selectedGen ? `/systems/${slug}?gen=${selectedGen.slug}` : `/systems/${slug}`;
   const systemJsonLd = {
@@ -239,7 +235,7 @@ export default async function SystemsPage({
               </Link>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {relatedPdfs.slice(0, 3).map((pdf) => (
+              {relatedPdfs.map((pdf) => (
                 <PdfCard key={pdf.id} pdf={pdf} />
               ))}
             </div>
@@ -266,7 +262,7 @@ export default async function SystemsPage({
                     <h3 className="mt-3 text-lg font-bold text-vw-blue">
                       <Link href={`/guides/${guide.slug}`} className="hover:underline">{guide.title}</Link>
                     </h3>
-                    <p className="mt-2 text-sm text-vw-muted">Estimated time: {guide.timeEstimate}</p>
+                    {guide.timeEstimate && <p className="mt-2 text-sm text-vw-muted">Estimated time: {guide.timeEstimate}</p>}
                   </article>
                 ))}
               </div>
@@ -339,13 +335,14 @@ export default async function SystemsPage({
   );
 }
 
-async function getApprovedPdfs(system: string, generationId?: string, generationSlug?: string) {
+async function getApprovedPdfs(system: string, generationId: string, generationSlug: string) {
   try {
     const pdfs = (await getAllPdfs({
       filter: pdf => pdf.approved !== false && pdf.system === system
-        && (!generationId || pdf.generation === generationId || pdf.generation === generationSlug),
-      downloadLimit: generationId ? 3 : 0,
+        && (pdf.generation === generationId || pdf.generation === generationSlug),
+      downloadLimit: 3,
     }))
+      .slice(0, 3)
       .map(toPublicPdfSummary);
     return { pdfs, unavailable: false };
   } catch (error) {

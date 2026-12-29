@@ -1,13 +1,15 @@
+import { recordWorkflow } from '@/lib/metrics';
 import { NextRequest, NextResponse } from 'next/server';
 import { generations } from '@/data/generations';
 import { diyGuides } from '@/data/diyGuides';
-import { getAllPdfs, getPdfSearchTexts } from '@/data/pdfs';
+import { getAllPdfs, getPdfSearchTexts, loadLegacyTexts } from '@/data/pdfs';
 import { DiyGuide, PdfDocument } from '@/types';
 import { spanishGuideContent } from '@/data/diyGuides.es-MX';
 import { generationDescriptionsEs, systemNamesEs, toSpanishPath } from '@/lib/localization';
 import { getUserGuides } from '@/data/guides';
 import { consumeRateLimit, isRedisUnavailableError, redisUnavailableResponse } from '@/lib/redis';
-import { requestClientIdentifier } from '@/lib/validation';
+import { diagnosticCode } from '@/lib/diagnosticLookup';
+import { requestClientIdentifier, isValidGeneration } from '@/lib/validation';
 import { pdfManualPath } from '@/lib/pdfUrls';
 import { resolvePdfSearchText } from '@/lib/pdfSearchMerge';
 import { normalizeSearch, parseResourceQuery, searchSnippet, type SearchResult } from '@/lib/resourceSearch';
@@ -16,21 +18,10 @@ export const dynamic = 'force-dynamic';
 
 const MAX_RESULTS = 80;
 const PDF_FILES_PER_BATCH = 8;
+const FILES_PER_WINDOW = 128;
 
 export async function GET(request: NextRequest) {
   try {
-    const rateLimit = await consumeRateLimit(
-      `search:client:${requestClientIdentifier(request)}`,
-      60,
-      60,
-    );
-    if (!rateLimit.allowed) {
-      return NextResponse.json(
-        { error: 'Too many searches' },
-        { status: 429, headers: { 'Retry-After': String(rateLimit.retryAfter) } },
-      );
-    }
-
     const { searchParams } = new URL(request.url);
     const input = searchParams.get('q')?.trim() || '';
     const locale = searchParams.get('locale') === 'es-MX' ? 'es-MX' : 'en';
@@ -46,6 +37,15 @@ export async function GET(request: NextRequest) {
     const { query, terms, generation, system } = parseResourceQuery(input);
     const requestedGeneration = searchParams.get('gen') || generation;
     const type = searchParams.get('type');
+    const page = Number(searchParams.get('page') ?? 1);
+    const window = Number(searchParams.get('window') ?? 1);
+    if ((type && !['generation', 'guide', 'pdf'].includes(type))
+      || (requestedGeneration && !isValidGeneration(requestedGeneration))
+      || ![window, page].every(value => Number.isSafeInteger(value) && value >= 1 && value <= 10000)
+      || (window > 1 && type && type !== 'pdf')) {
+      return NextResponse.json({ error: 'Invalid search filter' }, { status: 400 });
+    }
+    if (generation && generation !== requestedGeneration) return NextResponse.json({ results: [], total: 0 });
     const fits = (item: { generation: string; system?: string }) =>
       (!requestedGeneration || item.generation === requestedGeneration)
       && (!system || item.system === system);
@@ -53,8 +53,20 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ results: [] });
     }
 
+    const rateLimit = await consumeRateLimit(
+      `search:client:${requestClientIdentifier(request)}`,
+      60,
+      60,
+    );
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many searches' },
+        { status: 429, headers: { 'Retry-After': String(rateLimit.retryAfter) } },
+      );
+    }
+
     const pdfs = !type || type === 'pdf'
-      ? (await getAllPdfs({ withDownloads: false, withSearchText: true })).filter((pdf) => pdf.approved !== false && fits(pdf))
+      ? (await getAllPdfs({ withDownloads: false })).filter((pdf) => pdf.approved !== false && fits(pdf))
       : [];
     // Keep generation records for one file together so its body is fetched once.
     const byFile = new Map<string, PdfDocument[]>();
@@ -63,16 +75,21 @@ export async function GET(request: NextRequest) {
       if (group) group.push(pdf);
       else byFile.set(pdf.filename, [pdf]);
     }
-    const groups = Array.from(byFile.values());
+    const start = (window - 1) * FILES_PER_WINDOW;
+    const groups = Array.from(byFile.values()).slice(start, start + FILES_PER_WINDOW);
+    const moreFiles = start + groups.length < byFile.size;
     const pdfResults: SearchResult[] = [];
     for (let i = 0; i < groups.length; i += PDF_FILES_PER_BATCH) {
-      const batch = groups.slice(i, i + PDF_FILES_PER_BATCH).flat();
-      const texts = await getPdfSearchTexts(batch);
+      const batch = await loadLegacyTexts(groups.slice(i, i + PDF_FILES_PER_BATCH).flat());
+      const texts = groups.length > 16 && terms.length <= 8
+        ? await getPdfSearchTexts(batch, terms)
+        : await getPdfSearchTexts(batch);
       pdfResults.push(...searchPdfs(batch, texts, query, terms));
     }
 
-    const approvedUserGuides = !type || type === 'guide'
-      ? (await getUserGuides()).filter((guide) => guide.approved)
+    const includeGuides = window === 1 && (!type || type === 'guide');
+    const approvedUserGuides = includeGuides
+      ? (await getUserGuides({ publishedOnly: true })).filter((guide) => guide.approved === true)
       : [];
     const allGuides = [...diyGuides, ...approvedUserGuides];
     const searchableGuides = locale === 'es-MX'
@@ -82,19 +99,27 @@ export async function GET(request: NextRequest) {
         })
       : allGuides;
 
+    const includeSpecs = window === 1 && (!type || type === 'generation');
     const matches = [
-      ...searchGenerationSystems(query, terms, locale),
-      ...searchGenerations(query, terms, locale),
+      ...(includeSpecs ? searchGenerationSystems(query, terms, locale) : []),
+      ...(includeSpecs ? searchGenerations(query, terms, locale) : []),
       ...pdfResults,
-      ...searchGuides(searchableGuides, query, terms, locale),
+      ...(includeGuides ? searchGuides(searchableGuides, query, terms, locale) : []),
     ]
       .filter((result) => (!type || result.type === type) && fits(result))
       .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
 
-    return NextResponse.json({ results: matches.slice(0, MAX_RESULTS), total: matches.length });
+    if (page === 1 && window === 1) {
+      recordWorkflow(matches.length ? 'search_matches' : moreFiles ? 'search_incomplete' : 'search_no_results');
+    }
+    const offset = (page - 1) * MAX_RESULTS;
+    return NextResponse.json({
+      results: matches.slice(offset, offset + MAX_RESULTS), total: matches.length,
+      moreResults: offset + MAX_RESULTS < matches.length, moreFiles,
+    }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();
-    console.error('Search error:', error);
+    console.error('Search failed');
     return NextResponse.json({ error: 'Search failed' }, { status: 500 });
   }
 }
@@ -257,6 +282,8 @@ function scoreText(text: string, query: string, terms: string[], weight: number)
   const normalized = normalizeSearch(text);
   if (!normalized) return 0;
 
+  // A standalone code must match a complete token, not a longer part number.
+  if (diagnosticCode(query)) return (' ' + normalized + ' ').includes(' ' + query + ' ') ? weight * 5 : 0;
   let score = 0;
   if (normalized.includes(query)) {
     score += weight * 4;

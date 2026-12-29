@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import { localizedPath } from '@/lib/localization';
 
@@ -21,19 +22,20 @@ export default function BookmarkButton({
   className = '',
   onChange,
 }: BookmarkButtonProps) {
+  const { user } = useAuth();
   const { locale } = useLanguage();
   const [optimisticBookmarked, setOptimisticBookmarked] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const bookmarked = optimisticBookmarked ?? Boolean(initialBookmarked);
 
   useEffect(() => {
-    if (initialBookmarked !== undefined) return;
+    if (!user || initialBookmarked !== undefined) return;
 
     let isActive = true;
 
     async function loadBookmarkState() {
       try {
-        const response = await fetch('/api/user/bookmarks');
+        const response = await fetch('/api/user/bookmarks?view=ids');
         if (!response.ok) return;
         const data = await response.json();
         const ids = itemType === 'pdf' ? data.bookmarks?.pdfIds : data.bookmarks?.guideIds;
@@ -50,7 +52,7 @@ export default function BookmarkButton({
     return () => {
       isActive = false;
     };
-  }, [initialBookmarked, itemId, itemType]);
+  }, [initialBookmarked, itemId, itemType, user]);
 
   async function toggleBookmark(event: React.MouseEvent<HTMLButtonElement>) {
     event.preventDefault();

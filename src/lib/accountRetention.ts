@@ -16,18 +16,25 @@ export function retainGuidesAfterDeletion(guides: DiyGuide[], userId: string) {
 }
 
 export function retainPdfsAfterDeletion(pdfs: PdfDocument[], user: { id: string; username: string }) {
-  let removed = 0;
+  const pending: Array<Pick<PdfDocument, 'id' | 'filename'>> = [];
   let anonymized = 0;
   const records = pdfs.flatMap((pdf) => {
-    if (pdf.uploadedById !== user.id && pdf.uploadedBy !== user.username) return [pdf];
+    // Usernames can be reused. Only legacy records without IDs rely on a name.
+    const owned = pdf.uploadedById === undefined
+      ? pdf.uploadedBy === user.username
+      : pdf.uploadedById === user.id;
+    if (!owned) return [pdf];
     if (pdf.approved === false) {
-      removed += 1;
+      pending.push({ id: pdf.id, filename: pdf.filename });
       return [];
     }
     anonymized += 1;
-    return [{ ...pdf, uploadedBy: 'Deleted user', uploadedById: undefined }];
+    const provenance = pdf.provenance?.rights === 'original'
+      ? { ...pdf.provenance, credit: 'Deleted user', evidence: undefined }
+      : pdf.provenance;
+    return [{ ...pdf, uploadedBy: 'Deleted user', uploadedById: undefined, provenance }];
   });
-  return { records, removed, anonymized };
+  return { records, removed: pending.length, anonymized, pending };
 }
 
 export function retainCommentsAfterDeletion(comments: Comment[], userId: string) {

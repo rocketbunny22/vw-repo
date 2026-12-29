@@ -6,6 +6,7 @@ import { pdfBandwidthReport } from '@/data/pdfCatalog';
 import type { PdfDocument } from '@/types';
 
 const redis = vi.hoisted(() => ({ get: vi.fn(), mget: vi.fn(), evalRo: vi.fn() }));
+vi.mock('@/data/guides', () => ({ getUserGuides: async () => [] }));
 vi.mock('@/lib/redis', () => ({
   runRedis: (operation: (client: typeof redis) => unknown) => operation(redis),
   consumeRateLimit: async () => ({ allowed: true }),
@@ -85,7 +86,7 @@ describe('PDF bandwidth', () => {
     expect(await search('housing')).toEqual([]);
     expect(redis.mget).toHaveBeenCalledTimes(1);
     redis.get.mockRejectedValueOnce(new Error('offline'));
-    await expect(getAllPdfs({ withSearchText: true })).rejects.toThrow('offline');
+    await expect(getAllPdfs({ withDownloads: false })).rejects.toThrow('offline');
   });
 
   it('reloads changed text and never caches a missing value', async () => {
@@ -104,7 +105,7 @@ describe('PDF bandwidth', () => {
     expect((await read())[0].downloads).toBe(5);
     expect(redis.evalRo).toHaveBeenCalledWith(expect.any(String), ['pdfs', 'pdfs:version'], ['metadata']);
     expect(redis.evalRo).toHaveBeenCalledTimes(1);
-    expect(redis.mget.mock.calls).toEqual([['pdf:downloads:b'], ['pdf:downloads:b']]);
+    expect(redis.mget.mock.calls).toEqual([['pdf:downloads:b']]);
   });
 
   it('reports aggregate sizes once per filename without fetching file data', async () => {
@@ -134,7 +135,8 @@ it('measures cold and warm catalog and search payloads without logging queries o
   const records = Array.from({ length: 110 }, (_, i) => pdf('benchmark-' + i));
   const text = 'privatebody '.repeat(4000);
   redis.get.mockResolvedValue(100);
-  redis.evalRo.mockResolvedValue([100, records]);
+  redis.evalRo.mockImplementation((_: string, keys: string[]) =>
+    keys[0] === 'pdfs' ? [100, records] : keys.map(() => text));
   redis.mget.mockImplementation((...keys: string[]) => keys.map(() => text));
   const log = vi.spyOn(console, 'info').mockImplementation(() => {});
   vi.stubEnv('PDF_READ_METRICS', '1');

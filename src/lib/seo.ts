@@ -3,7 +3,8 @@ import { SiteLocale, toEnglishPath, toSpanishPath } from '@/lib/localization';
 
 export const siteName = 'VW Repo';
 export const defaultSiteUrl = 'https://www.vwrepo.com';
-export const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || defaultSiteUrl).replace(/\/+$/, '');
+const configuredUrl = (process.env.NEXT_PUBLIC_SITE_URL || defaultSiteUrl).replace(/\/+$/, '');
+export const siteUrl = /^https?:\/\/(?:www\.)?vwrepo\.com$/i.test(configuredUrl) ? defaultSiteUrl : configuredUrl;
 export const defaultDescription =
   'Volkswagen repair manuals, DIY guides, technical specifications, maintenance checklists, and searchable PDF resources for air-cooled and water-cooled VW models.';
 
@@ -19,6 +20,28 @@ export function truncateDescription(value: string, maxLength = 155) {
   }
 
   return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
+// Clear inherited landing-page metadata when a detail lookup fails.
+export function missingResourceMetadata(title: string): Metadata {
+  return {
+    title,
+    robots: { index: false, follow: false },
+    alternates: null,
+    openGraph: null,
+    twitter: null,
+  };
+}
+
+export function guideFilterMetadata(
+  params: Record<string, string | string[] | undefined>,
+  path: '/guides' | '/es-mx/guias',
+): Metadata {
+  if (!['generation', 'system', 'difficulty'].some((key) => key in params)) return {};
+  return {
+    robots: { index: false, follow: true },
+    alternates: { canonical: absoluteUrl(path) },
+  };
 }
 
 export function createMetadata({
@@ -64,8 +87,6 @@ export function createMetadata({
       images: [
         {
           url: imageUrl,
-          width: 1200,
-          height: 630,
           alt: title
             ? locale === 'es-MX' ? `${title} en ${siteName}` : `${title} on ${siteName}`
             : locale === 'es-MX' ? `Recursos Volkswagen en ${siteName}` : `${siteName} Volkswagen knowledge base`,

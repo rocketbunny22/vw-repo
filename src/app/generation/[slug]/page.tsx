@@ -2,7 +2,7 @@ import ContributionPrompt from '@/components/ContributionPrompt';
 import { SystemArt } from '@/components/SystemArt';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { diyGuides } from '@/data/diyGuides';
+import { getRelatedGuides } from '@/lib/relatedGuides';
 import { generations } from '@/data/generations';
 import { getAllPdfs } from '@/data/pdfs';
 import { notFound } from 'next/navigation';
@@ -52,8 +52,10 @@ export default async function GenerationPage({
   
   if (!generation) notFound();
 
-  const { pdfs: relatedPdfs, unavailable: pdfsUnavailable } = await getApprovedPdfs(generation.id, generation.slug);
-  const relatedGuides = diyGuides.filter((guide) => guide.generation === generation.id);
+  const [{ pdfs: relatedPdfs, unavailable: pdfsUnavailable }, relatedGuides] = await Promise.all([
+    getApprovedPdfs(generation.id, generation.slug),
+    getRelatedGuides(generation.id),
+  ]);
   const pageUrl = absoluteUrl(`/generation/${generation.slug}`);
   const generationJsonLd = {
     '@context': 'https://schema.org',
@@ -179,7 +181,7 @@ export default async function GenerationPage({
                     <h3 className="text-lg font-bold text-vw-blue">
                       <Link href={`/guides/${guide.slug}`} className="hover:underline">{guide.title}</Link>
                     </h3>
-                    <p className="mt-2 text-sm text-vw-muted">Estimated time: {guide.timeEstimate}</p>
+                    {guide.timeEstimate && <p className="mt-2 text-sm text-vw-muted">Estimated time: {guide.timeEstimate}</p>}
                   </article>
                 );
               })}

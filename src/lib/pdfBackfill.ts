@@ -1,4 +1,5 @@
-import { getAllPdfs, getMissingPdfSearchTextFilenames, getPdfFile, getPdfSearchText, mutatePdfs, savePdfSearchText } from '@/data/pdfs';
+import { getAllPdfs, getMissingPdfSearchTextFilenames, readApprovedFile, getPdfSearchText, mutatePdfs, savePdfSearchText } from '@/data/pdfs';
+import { hasVerifiedScan } from './pdfReview';
 import { PdfDocument } from '@/types';
 import { extractPdfText } from './pdfText';
 import { mergePdfSearchTextPatches, sharedPdfInlineText, type PdfSearchTextPatch } from './pdfSearchMerge';
@@ -20,7 +21,7 @@ export interface PdfSearchTextBackfillResult {
 }
 
 export async function backfillPdfSearchText(options: { force?: boolean } = {}): Promise<PdfSearchTextBackfillResult> {
-  const pdfs = await getAllPdfs({ withDownloads: false, withSearchText: true });
+  const pdfs = await getAllPdfs({ withDownloads: false, withSearchText: true, filter: eligibleForExtraction });
   const missingKeys = await getMissingPdfSearchTextFilenames(pdfs);
   const candidates = pdfs.filter((pdf) => shouldBackfillPdf(pdf, missingKeys, options.force));
   const result: PdfSearchTextBackfillResult = {
@@ -64,8 +65,9 @@ export async function backfillPdfSearchText(options: { force?: boolean } = {}): 
 }
 
 export async function ensurePdfSearchText(pdfs: PdfDocument[]): Promise<PdfDocument[]> {
-  const missingKeys = await getMissingPdfSearchTextFilenames(pdfs);
-  const missingText = pdfs.filter((pdf) => shouldBackfillPdf(pdf, missingKeys));
+  const eligible = pdfs.filter(eligibleForExtraction);
+  const missingKeys = await getMissingPdfSearchTextFilenames(eligible);
+  const missingText = eligible.filter((pdf) => shouldBackfillPdf(pdf, missingKeys));
   if (missingText.length === 0) return pdfs;
 
   const patches = new Map<string, PdfSearchTextPatch>();
@@ -73,12 +75,12 @@ export async function ensurePdfSearchText(pdfs: PdfDocument[]): Promise<PdfDocum
   for (const filename of new Set(missingText.map((pdf) => pdf.filename))) {
     let extractedAt: string;
     try {
-      extractedAt = await preparePdfSearchText(filename, pdfs, false);
+      extractedAt = await preparePdfSearchText(filename, eligible, false);
     } catch (error) {
       if (error instanceof PdfSearchTextSkippedError) continue;
       throw error;
     }
-    for (const pdf of pdfs.filter((item) => item.filename === filename)) {
+    for (const pdf of eligible.filter((item) => item.filename === filename)) {
       patches.set(pdf.id, { searchTextExtractedAt: extractedAt });
     }
   }
@@ -91,7 +93,13 @@ export async function ensurePdfSearchText(pdfs: PdfDocument[]): Promise<PdfDocum
 async function applyPdfSearchTextPatches(
   patches: ReadonlyMap<string, PdfSearchTextPatch>,
 ): Promise<void> {
-  await mutatePdfs((currentPdfs) => mergePdfSearchTextPatches(currentPdfs, patches));
+  await mutatePdfs((currentPdfs) => {
+    const stillApproved = new Map(patches);
+    for (const pdf of currentPdfs) {
+      if (!eligibleForExtraction(pdf)) stillApproved.delete(pdf.id);
+    }
+    return mergePdfSearchTextPatches(currentPdfs, stillApproved);
+  });
 }
 
 class PdfSearchTextSkippedError extends Error {}
@@ -106,7 +114,9 @@ async function preparePdfSearchText(filename: string, pdfs: PdfDocument[], force
 
   let text = force ? undefined : inlineText || storedText;
   if (!text) {
-    const buffer = await getPdfFile(filename);
+    const approved = pdfs.find(pdf => pdf.filename === filename && eligibleForExtraction(pdf));
+    if (!approved) throw new PdfSearchTextSkippedError('No approved record for extraction');
+    const buffer = await readApprovedFile(approved);
     if (!buffer) throw new PdfSearchTextSkippedError('Stored PDF file was not found');
     const extraction = await extractPdfText(buffer);
     if ('error' in extraction) throw new PdfSearchTextSkippedError(extraction.error);
@@ -116,6 +126,10 @@ async function preparePdfSearchText(filename: string, pdfs: PdfDocument[], force
   return new Date().toISOString();
 }
 
+function eligibleForExtraction(pdf: PdfDocument): boolean {
+  return pdf.provenance ? pdf.approved === true && hasVerifiedScan(pdf) : pdf.approved !== false;
+}
+
 function shouldBackfillPdf(pdf: PdfDocument, missingKeys: ReadonlySet<string>, force = false): boolean {
-  return Boolean(pdf.filename && (force || (!pdf.searchText && (!pdf.searchTextExtractedAt || missingKeys.has(pdf.filename)))));
+  return Boolean(eligibleForExtraction(pdf) && pdf.filename && (force || (!pdf.searchText && (!pdf.searchTextExtractedAt || missingKeys.has(pdf.filename)))));
 }

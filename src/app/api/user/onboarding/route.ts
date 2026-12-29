@@ -18,8 +18,8 @@ export async function GET(request: NextRequest) {
     const auth = await authenticateRequest(request);
     if (!auth) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
-    const onboarding = normalizeOnboarding(auth.users[auth.userIndex].onboarding);
-    return NextResponse.json({ onboarding });
+    const onboarding = normalizeOnboarding(auth.user.onboarding);
+    return NextResponse.json({ onboarding }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     if (isRedisUnavailableError(error)) return redisUnavailableResponse();
     console.error('Onboarding load error:', error);
